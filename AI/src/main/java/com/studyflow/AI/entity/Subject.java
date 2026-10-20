@@ -16,14 +16,14 @@ public class Subject {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne
-    @JoinColumn(name = "user_id")
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
     private String title;
 
-    public Subject(RegisterSubject dto){
-        this.user = dto.user();
+    public Subject(RegisterSubject dto, User user){
+        this.user = this.user;
         this.title = dto.title();
     }
 }

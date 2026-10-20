@@ -6,10 +6,9 @@ import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDateTime;
 
-public record RegisterMaterial(Long subjectId, @NotBlank(message = "FileName is required") String fileName,
+public record RegisterMaterial(@NotBlank(message = "FileName is required") String fileName,
                                @NotBlank(message = "FilePath is required") String filePath,
-                               @NotBlank(message = "ContentType is required") String contentType,
-                               @NotNull(message = "UploadDate is required") LocalDateTime uploadDate
+                               @NotBlank(message = "ContentType is required") String contentType
                                ) {
 
 }

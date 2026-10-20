@@ -19,8 +19,8 @@ public class StudyMaterial {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne
-    @JoinColumn(name = "subject_id")
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "subject_id", nullable = false)
     private Subject subject;
 
     private String fileName;
@@ -36,6 +36,6 @@ public class StudyMaterial {
         this.fileName = dto.fileName();
         this.filePath = dto.filePath();
         this.contentType = dto.contentType();
-        this.uploadDate = dto.uploadDate();
+        this.uploadDate = LocalDateTime.now();
     }
 }

@@ -5,7 +5,7 @@ import com.studyflow.AI.entity.StudyMaterial;
 import java.time.LocalDateTime;
 
 public record MaterialResponse(
-        Long id,
+        Long materialId,
         Long subjectId,
         String fileName,
         String filePath,
