@@ -1,12 +1,11 @@
 package com.studyflow.AI.controller;
 
 import com.studyflow.AI.dto.StudyMaterials.MaterialResponse;
-import com.studyflow.AI.dto.StudyMaterials.RegisterMaterial;
 import com.studyflow.AI.service.StudyMaterialService;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -22,9 +21,17 @@ public class StudyMaterialController {
     public MaterialResponse register(
             @PathVariable Long userId,
             @PathVariable Long subjectId,
-            @RequestBody @Valid RegisterMaterial dto
+            @RequestParam("file") MultipartFile file
     ) {
-        return service.register(userId, subjectId, dto);
+        return service.register(userId, subjectId, file);
+    }
+
+    @GetMapping
+    public List<MaterialResponse> findAll(
+            @PathVariable Long userId,
+            @PathVariable Long subjectId
+    ) {
+        return service.findAll(userId, subjectId);
     }
 
     @GetMapping("/{materialId}")
@@ -34,14 +41,6 @@ public class StudyMaterialController {
             @PathVariable Long materialId
     ) {
         return service.findById(userId, subjectId, materialId);
-    }
-
-    @GetMapping
-    public List<MaterialResponse> findAll(
-            @PathVariable Long userId,
-            @PathVariable Long subjectId
-    ) {
-        return service.findAll(userId, subjectId);
     }
 
     @DeleteMapping("/{materialId}")

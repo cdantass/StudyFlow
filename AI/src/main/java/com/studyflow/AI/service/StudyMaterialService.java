@@ -1,7 +1,6 @@
 package com.studyflow.AI.service;
 
 import com.studyflow.AI.dto.StudyMaterials.MaterialResponse;
-import com.studyflow.AI.dto.StudyMaterials.RegisterMaterial;
 import com.studyflow.AI.entity.StudyMaterial;
 import com.studyflow.AI.entity.Subject;
 import com.studyflow.AI.exception.NotFoundException;
@@ -10,8 +9,10 @@ import com.studyflow.AI.repository.SubjectRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -19,20 +20,43 @@ public class StudyMaterialService {
 
     private final StudyMaterialRepository repository;
     private final SubjectRepository subjectRepository;
+    private final FileStorageService fileStorageService;
+    private final PdfTextExtractorService pdfTextExtractorService;
 
     @Transactional
     public MaterialResponse register(
             Long userId,
             Long subjectId,
-            RegisterMaterial dto
+            MultipartFile file
     ) {
 
-        Subject subject = subjectRepository.findByIdAndUserId(subjectId, userId)
+        Subject subject = subjectRepository
+                .findByIdAndUserId(subjectId, userId)
                 .orElseThrow(
                         () -> new NotFoundException("Subject not found")
                 );
 
-        StudyMaterial studyMaterial = new StudyMaterial(dto, subject);
+        if (file.isEmpty()) {
+            throw new IllegalArgumentException("File cannot be empty");
+        }
+
+        String filePath = fileStorageService.save(file);
+
+        String extractedText = "";
+
+        if ("application/pdf".equals(file.getContentType())) {
+
+            extractedText = pdfTextExtractorService
+                    .extractText(filePath);
+        }
+
+        StudyMaterial studyMaterial = new StudyMaterial(
+                subject,
+                file.getOriginalFilename(),
+                filePath,
+                file.getContentType(),
+                extractedText
+        );
 
         repository.save(studyMaterial);
 
@@ -45,7 +69,8 @@ public class StudyMaterialService {
             Long materialId
     ) {
 
-        subjectRepository.findByIdAndUserId(subjectId, userId)
+        subjectRepository
+                .findByIdAndUserId(subjectId, userId)
                 .orElseThrow(
                         () -> new NotFoundException("Subject not found")
                 );
@@ -64,7 +89,8 @@ public class StudyMaterialService {
             Long subjectId
     ) {
 
-        subjectRepository.findByIdAndUserId(subjectId, userId)
+        subjectRepository
+                .findByIdAndUserId(subjectId, userId)
                 .orElseThrow(
                         () -> new NotFoundException("Subject not found")
                 );
@@ -72,7 +98,8 @@ public class StudyMaterialService {
         return repository.findAllBySubjectId(subjectId)
                 .stream()
                 .map(MaterialResponse::new)
-                .toList();
+                .collect(Collectors.toList());
+
     }
 
     @Transactional
@@ -82,7 +109,8 @@ public class StudyMaterialService {
             Long materialId
     ) {
 
-        subjectRepository.findByIdAndUserId(subjectId, userId)
+        subjectRepository
+                .findByIdAndUserId(subjectId, userId)
                 .orElseThrow(
                         () -> new NotFoundException("Subject not found")
                 );

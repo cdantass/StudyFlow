@@ -5,12 +5,13 @@ import com.studyflow.AI.entity.StudyMaterial;
 import java.time.LocalDateTime;
 
 public record MaterialResponse(
-        Long materialId,
+        Long id,
         Long subjectId,
         String fileName,
         String filePath,
         String contentType,
-        LocalDateTime uploadDate
+        LocalDateTime uploadDate,
+        String extractedText
 ) {
 
     public MaterialResponse(StudyMaterial material) {
@@ -20,7 +21,8 @@ public record MaterialResponse(
                 material.getFileName(),
                 material.getFilePath(),
                 material.getContentType(),
-                material.getUploadDate()
+                material.getUploadDate(),
+                material.getExtractedText()
         );
     }
 }

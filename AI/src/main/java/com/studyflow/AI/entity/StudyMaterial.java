@@ -1,18 +1,18 @@
 package com.studyflow.AI.entity;
 
-import com.studyflow.AI.dto.StudyMaterials.RegisterMaterial;
 import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Entity
 @Getter
 @Setter
-@Table(name = "materials")
-@AllArgsConstructor
 @NoArgsConstructor
+@AllArgsConstructor
 @EqualsAndHashCode(of = "id")
+@Table(name = "study_materials")
 public class StudyMaterial {
 
     @Id
@@ -31,11 +31,28 @@ public class StudyMaterial {
 
     private LocalDateTime uploadDate;
 
-    public StudyMaterial(RegisterMaterial dto, Subject subject){
+    @Column(columnDefinition = "TEXT")
+    private String extractedText;
+
+    @OneToMany(
+            mappedBy = "studyMaterial",
+            cascade = CascadeType.ALL,
+            orphanRemoval = true
+    )
+    private List<Summary> summaries;
+
+    public StudyMaterial(
+            Subject subject,
+            String fileName,
+            String filePath,
+            String contentType,
+            String extractedText
+    ) {
         this.subject = subject;
-        this.fileName = dto.fileName();
-        this.filePath = dto.filePath();
-        this.contentType = dto.contentType();
+        this.fileName = fileName;
+        this.filePath = filePath;
+        this.contentType = contentType;
+        this.extractedText = extractedText;
         this.uploadDate = LocalDateTime.now();
     }
 }
