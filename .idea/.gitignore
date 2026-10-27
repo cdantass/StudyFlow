@@ -9,4 +9,4 @@
 # Editor-based HTTP Client requests
 /httpRequests/
 
-src/main/resources/application.properties
+AI/src/main/resources/application.properties
