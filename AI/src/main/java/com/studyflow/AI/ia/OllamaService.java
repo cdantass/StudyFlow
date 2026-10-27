@@ -1,4 +1,4 @@
-package com.studyflow.AI.service;
+package com.studyflow.AI.ia;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;

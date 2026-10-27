@@ -4,6 +4,7 @@ import com.studyflow.AI.dto.summary.SummaryResponse;
 import com.studyflow.AI.entity.StudyMaterial;
 import com.studyflow.AI.entity.Summary;
 import com.studyflow.AI.exception.NotFoundException;
+import com.studyflow.AI.ia.OllamaService;
 import com.studyflow.AI.repository.StudyMaterialRepository;
 import com.studyflow.AI.repository.SummaryRepository;
 import lombok.RequiredArgsConstructor;
