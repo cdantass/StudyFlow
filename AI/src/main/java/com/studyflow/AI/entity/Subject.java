@@ -23,7 +23,7 @@ public class Subject {
     private String title;
 
     public Subject(RegisterSubject dto, User user){
-        this.user = this.user;
+        this.user = user;
         this.title = dto.title();
     }
 }

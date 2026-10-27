@@ -14,22 +14,15 @@ public class OllamaService {
     @Value("${ollama.url}")
     private String ollamaUrl;
 
-    public String generateSummary(String text) {
+    public String generate(String prompt) {
 
-        RestClient restClient =
-                RestClient.create();
+        RestClient restClient = RestClient.create();
 
-        Map<String, Object> request =
-                Map.of(
-                        "model", "llama3.2",
-                        "prompt",
-                        """
-                        Faça um resumo objetivo do texto abaixo:
-
-                        %s
-                        """.formatted(text),
-                        "stream", false
-                );
+        Map<String, Object> request = Map.of(
+                "model", "llama3.2",
+                "prompt", prompt,
+                "stream", false
+        );
 
         Map response =
                 restClient.post()
@@ -40,5 +33,16 @@ public class OllamaService {
 
         return response.get("response")
                 .toString();
+    }
+
+    public String generateSummary(String text) {
+
+        String prompt = """
+                Faça um resumo objetivo do texto abaixo:
+
+                %s
+                """.formatted(text);
+
+        return generate(prompt);
     }
 }

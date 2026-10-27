@@ -5,7 +5,7 @@ import com.studyflow.AI.dto.subject.SubjectResponse;
 import com.studyflow.AI.dto.subject.UpdateSubject;
 import com.studyflow.AI.entity.Subject;
 import com.studyflow.AI.entity.User;
-import com.studyflow.AI.exception.NotFoundException;
+import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.SubjectRepository;
 import com.studyflow.AI.repository.UserRepository;
 import lombok.RequiredArgsConstructor;

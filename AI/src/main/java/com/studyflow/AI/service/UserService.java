@@ -3,10 +3,9 @@ package com.studyflow.AI.service;
 import com.studyflow.AI.dto.users.RegisterRequest;
 import com.studyflow.AI.dto.users.UserResponse;
 import com.studyflow.AI.entity.User;
-import com.studyflow.AI.exception.NotFoundException;
+import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

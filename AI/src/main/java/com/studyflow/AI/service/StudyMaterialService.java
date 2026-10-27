@@ -3,7 +3,7 @@ package com.studyflow.AI.service;
 import com.studyflow.AI.dto.StudyMaterials.MaterialResponse;
 import com.studyflow.AI.entity.StudyMaterial;
 import com.studyflow.AI.entity.Subject;
-import com.studyflow.AI.exception.NotFoundException;
+import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.StudyMaterialRepository;
 import com.studyflow.AI.repository.SubjectRepository;
 import lombok.RequiredArgsConstructor;
