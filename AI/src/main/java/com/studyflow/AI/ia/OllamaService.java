@@ -14,15 +14,20 @@ public class OllamaService {
     @Value("${ollama.url}")
     private String ollamaUrl;
 
+    @Value("${ollama.model}")
+    private String model;
+
     public String generate(String prompt) {
 
-        RestClient restClient = RestClient.create();
+        RestClient restClient =
+                RestClient.create();
 
-        Map<String, Object> request = Map.of(
-                "model", "llama3.2",
-                "prompt", prompt,
-                "stream", false
-        );
+        Map<String, Object> request =
+                Map.of(
+                        "model", model,
+                        "prompt", prompt,
+                        "stream", false
+                );
 
         Map response =
                 restClient.post()

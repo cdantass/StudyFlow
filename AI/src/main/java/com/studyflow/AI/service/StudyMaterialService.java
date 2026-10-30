@@ -22,6 +22,7 @@ public class StudyMaterialService {
     private final SubjectRepository subjectRepository;
     private final FileStorageService fileStorageService;
     private final PdfTextExtractorService pdfTextExtractorService;
+    private final MaterialChunkService materialChunkService;
 
     @Transactional
     public MaterialResponse register(
@@ -58,7 +59,11 @@ public class StudyMaterialService {
                 extractedText
         );
 
-        repository.save(studyMaterial);
+        StudyMaterial savedMaterial =
+                repository.save(studyMaterial);
+
+        materialChunkService
+                .createChunks(savedMaterial);
 
         return new MaterialResponse(studyMaterial);
     }
