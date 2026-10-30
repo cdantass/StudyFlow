@@ -422,7 +422,7 @@ http://localhost:8080/swagger-ui/index.html
 
 **Cauã Dantas Barbosa**
 
-Estagiário de Desenvolvimento na SEFAZ-SE e estudante de Ciência da Computação pela UNIT.
+Software Engineer
 
 Foco em:
 
@@ -430,8 +430,8 @@ Foco em:
 - Spring Boot
 - IA Generativa
 - RAG
-- Ollama
 - Observabilidade
 - Arquitetura de Software
+- Engenharia de Software
 
 ---
