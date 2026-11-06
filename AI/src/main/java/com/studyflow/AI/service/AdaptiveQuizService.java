@@ -1,30 +1,39 @@
 package com.studyflow.AI.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.studyflow.AI.dto.analytics.TopicPerformanceResponse;
 import com.studyflow.AI.dto.quiz.GenerateAdaptiveQuizRequest;
 import com.studyflow.AI.entity.MaterialChunk;
-import com.studyflow.AI.entity.Subject;
 import com.studyflow.AI.entity.QuizQuestion;
 import com.studyflow.AI.entity.QuizSession;
-import com.studyflow.AI.infra.exception.NotFoundException;
+import com.studyflow.AI.entity.Subject;
+import com.studyflow.AI.ia.AiJson;
+import com.studyflow.AI.ia.ContextLimiter;
 import com.studyflow.AI.ia.OllamaService;
+import com.studyflow.AI.infra.exception.AiResponseException;
+import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.MaterialChunkRepository;
 import com.studyflow.AI.repository.QuizQuestionRepository;
 import com.studyflow.AI.repository.QuizSessionRepository;
 import com.studyflow.AI.repository.SubjectRepository;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class AdaptiveQuizService {
+
+    private static final int MAX_CONTEXT_CHARS = 12_000;
+    private static final int DEFAULT_QUANTITY = 5;
+    private static final int MAX_QUANTITY = 20;
+    private static final Set<String> VALID_ANSWERS = Set.of("A", "B", "C", "D");
 
     private final StudyAnalyticsService analyticsService;
 
@@ -38,8 +47,6 @@ public class AdaptiveQuizService {
 
     private final OllamaService ollamaService;
 
-    private final ObjectMapper objectMapper;
-
     public Long generateAdaptiveQuiz(
             Long subjectId,
             GenerateAdaptiveQuizRequest request
@@ -47,38 +54,48 @@ public class AdaptiveQuizService {
 
         Subject subject =
                 subjectRepository.findById(subjectId)
-                        .orElseThrow(
-                                () -> new NotFoundException(
-                                        "Subject not found"
-                                )
-                        );
+                        .orElseThrow(() -> new NotFoundException("Subject not found"));
 
-        List<TopicPerformanceResponse> performance =
-                analyticsService.analyze(subjectId);
+        int quantity = request.quantity() == null
+                ? DEFAULT_QUANTITY
+                : Math.max(1, Math.min(request.quantity(), MAX_QUANTITY));
+
+        String difficulty =
+                request.difficulty() == null || request.difficulty().isBlank()
+                        ? "MEDIUM"
+                        : request.difficulty().trim().toUpperCase();
 
         String weakTopics =
-                performance.stream()
+                analyticsService.analyze(subjectId)
+                        .stream()
                         .limit(3)
                         .map(TopicPerformanceResponse::topic)
                         .collect(Collectors.joining(", "));
 
-        String context =
-                chunkRepository
-                        .findAllBySubjectId(subjectId)
+        List<String> chunks =
+                chunkRepository.findAllBySubjectId(subjectId)
                         .stream()
                         .map(MaterialChunk::getContent)
-                        .collect(Collectors.joining("\n\n"));
+                        .toList();
+
+        if (chunks.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Subject has no materials to generate a quiz from"
+            );
+        }
+
+        String focus = weakTopics.isBlank()
+                ? "O estudante ainda não tem histórico de erros; distribua as questões pelo conteúdo."
+                : "O estudante tem dificuldade nos tópicos: " + weakTopics
+                + ". Cerca de 70 por cento das questões devem focar nesses tópicos.";
 
         String prompt = """
-                O estudante possui dificuldade nos tópicos:
-
                 %s
 
-                Gere %d questões de nível %s.
+                Gere %d questões de múltipla escolha, em português, de nível %s,
+                baseadas exclusivamente no contexto abaixo.
 
-                70%% das questões devem focar nesses tópicos.
-
-                Retorne APENAS JSON:
+                Retorne APENAS JSON válido, sem texto antes ou depois:
 
                 [
                   {
@@ -95,95 +112,78 @@ public class AdaptiveQuizService {
                 CONTEXTO:
 
                 %s
-                """
-                .formatted(
-                        weakTopics,
-                        request.quantity(),
-                        request.difficulty(),
-                        context
-                );
+                """.formatted(
+                focus,
+                quantity,
+                difficulty,
+                ContextLimiter.join(chunks, MAX_CONTEXT_CHARS)
+        );
 
-        try {
+        List<Map<String, String>> generated = AiJson.parse(
+                ollamaService.generate(prompt),
+                new TypeReference<>() {
+                }
+        );
 
-            String response =
-                    ollamaService.generate(prompt);
+        List<QuizQuestion> questions = generated.stream()
+                .map(this::toQuestion)
+                .filter(Objects::nonNull)
+                .limit(quantity)
+                .collect(Collectors.toList());
 
-            List<Map<String, String>> generated =
-                    objectMapper.readValue(
-                            response,
-                            new TypeReference<>() {}
-                    );
-
-            QuizSession session =
-                    new QuizSession();
-
-            session.setSubject(subject);
-            session.setDifficulty(
-                    request.difficulty()
-            );
-            session.setTotalQuestions(
-                    request.quantity()
-            );
-            session.setCreatedAt(
-                    LocalDateTime.now()
-            );
-
-            session =
-                    sessionRepository.save(
-                            session
-                    );
-
-            QuizSession finalSession =
-                    session;
-
-            generated.forEach(item -> {
-
-                QuizQuestion question =
-                        new QuizQuestion();
-
-                question.setSession(finalSession);
-
-                question.setTopic(
-                        item.get("topic")
-                );
-
-                question.setQuestion(
-                        item.get("question")
-                );
-
-                question.setOptionA(
-                        item.get("optionA")
-                );
-
-                question.setOptionB(
-                        item.get("optionB")
-                );
-
-                question.setOptionC(
-                        item.get("optionC")
-                );
-
-                question.setOptionD(
-                        item.get("optionD")
-                );
-
-                question.setCorrectAnswer(
-                        item.get("correctAnswer")
-                );
-
-                questionRepository.save(
-                        question
-                );
-            });
-
-            return session.getId();
-
-        } catch (Exception exception) {
-
-            throw new RuntimeException(
-                    "Error generating adaptive quiz",
-                    exception
-            );
+        if (questions.isEmpty()) {
+            throw new AiResponseException("A IA não retornou questões válidas");
         }
+
+        QuizSession session = new QuizSession();
+        session.setSubject(subject);
+        session.setDifficulty(difficulty);
+        session.setTotalQuestions(questions.size());
+        session.setCreatedAt(LocalDateTime.now());
+        session = sessionRepository.save(session);
+
+        for (QuizQuestion question : questions) {
+            question.setSession(session);
+        }
+
+        questionRepository.saveAll(questions);
+
+        return session.getId();
+    }
+
+    private QuizQuestion toQuestion(Map<String, String> item) {
+
+        String question = item.get("question");
+        String a = item.get("optionA");
+        String b = item.get("optionB");
+        String c = item.get("optionC");
+        String d = item.get("optionD");
+        String answer = item.get("correctAnswer");
+
+        if (isBlank(question) || isBlank(a) || isBlank(b)
+                || isBlank(c) || isBlank(d) || isBlank(answer)) {
+            return null;
+        }
+
+        String correct = answer.trim().substring(0, 1).toUpperCase();
+
+        if (!VALID_ANSWERS.contains(correct)) {
+            return null;
+        }
+
+        QuizQuestion quizQuestion = new QuizQuestion();
+        quizQuestion.setTopic(isBlank(item.get("topic")) ? "Geral" : item.get("topic").trim());
+        quizQuestion.setQuestion(question.trim());
+        quizQuestion.setOptionA(a.trim());
+        quizQuestion.setOptionB(b.trim());
+        quizQuestion.setOptionC(c.trim());
+        quizQuestion.setOptionD(d.trim());
+        quizQuestion.setCorrectAnswer(correct);
+
+        return quizQuestion;
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }

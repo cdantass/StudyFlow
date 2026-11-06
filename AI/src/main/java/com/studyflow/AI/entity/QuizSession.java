@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @NoArgsConstructor
 @EqualsAndHashCode(of = "id")
+@Table(name = "quiz_sessions")
 public class QuizSession {
 
     @Id
@@ -18,6 +19,7 @@ public class QuizSession {
     private Long id;
 
     @ManyToOne
+    @JoinColumn(name = "subject_id")
     private Subject subject;
 
     private String difficulty;

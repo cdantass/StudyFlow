@@ -2,6 +2,7 @@ package com.studyflow.AI.service;
 
 import com.studyflow.AI.entity.MaterialChunk;
 import com.studyflow.AI.entity.QuizQuestion;
+import com.studyflow.AI.ia.ContextLimiter;
 import com.studyflow.AI.ia.OllamaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -13,6 +14,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class QuizExplanationService {
 
+    private static final int MAX_CONTEXT_CHARS = 8_000;
+
     private final SemanticSearchService semanticSearchService;
 
     private final OllamaService ollamaService;
@@ -20,46 +23,48 @@ public class QuizExplanationService {
     public String explain(QuizQuestion question) {
 
         List<MaterialChunk> chunks =
-                semanticSearchService.search(
-                        question.getSession()
-                                .getSubject()
-                                .getId(),
-
+                semanticSearchService.searchBySubject(
+                        question.getSession().getSubject().getId(),
                         question.getQuestion()
                 );
 
-        String context =
+        String context = ContextLimiter.truncate(
                 chunks.stream()
                         .map(MaterialChunk::getContent)
-                        .collect(Collectors.joining("\n\n"));
+                        .collect(Collectors.joining("\n\n")),
+                MAX_CONTEXT_CHARS
+        );
 
         String prompt = """
-                Você é um tutor.
+                Você é um tutor. Responda em português.
 
                 Utilizando apenas o contexto abaixo,
-                explique por que a alternativa correta é %s.
+                explique por que a alternativa correta é %s) %s.
 
                 QUESTÃO:
-
-                %s
-
-                ALTERNATIVA CORRETA:
 
                 %s
 
                 CONTEXTO:
 
                 %s
-                """
-                .formatted(
-                        question.getCorrectAnswer(),
-                        question.getQuestion(),
-                        question.getCorrectAnswer(),
-                        context
-                );
-
-        return ollamaService.generate(
-                prompt
+                """.formatted(
+                question.getCorrectAnswer(),
+                correctText(question),
+                question.getQuestion(),
+                context
         );
+
+        return ollamaService.generate(prompt);
+    }
+
+    private String correctText(QuizQuestion question) {
+        return switch (String.valueOf(question.getCorrectAnswer()).toUpperCase()) {
+            case "A" -> question.getOptionA();
+            case "B" -> question.getOptionB();
+            case "C" -> question.getOptionC();
+            case "D" -> question.getOptionD();
+            default -> "";
+        };
     }
 }

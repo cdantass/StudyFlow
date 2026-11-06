@@ -1,6 +1,7 @@
 package com.studyflow.AI.controller;
 
 import com.studyflow.AI.dto.quiz.FollowUpQuestionResponse;
+import com.studyflow.AI.service.FollowUpQuestionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;

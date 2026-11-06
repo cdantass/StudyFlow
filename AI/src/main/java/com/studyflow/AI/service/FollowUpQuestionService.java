@@ -1,10 +1,11 @@
 package com.studyflow.AI.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.studyflow.AI.dto.quiz.FollowUpQuestionResponse;
 import com.studyflow.AI.entity.QuizQuestion;
+import com.studyflow.AI.ia.AiJson;
 import com.studyflow.AI.ia.OllamaService;
+import com.studyflow.AI.infra.exception.AiResponseException;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.QuizQuestionRepository;
 import lombok.RequiredArgsConstructor;
@@ -20,17 +21,11 @@ public class FollowUpQuestionService {
 
     private final OllamaService ollamaService;
 
-    public FollowUpQuestionResponse generate(
-            Long questionId
-    ) {
+    public FollowUpQuestionResponse generate(Long questionId) {
 
         QuizQuestion question =
                 repository.findById(questionId)
-                        .orElseThrow(
-                                () -> new NotFoundException(
-                                        "Question not found"
-                                )
-                        );
+                        .orElseThrow(() -> new NotFoundException("Question not found"));
 
         String prompt = """
                 O aluno errou uma questão sobre:
@@ -41,10 +36,10 @@ public class FollowUpQuestionService {
 
                 %s
 
-                Gere UMA NOVA questão
+                Gere UMA NOVA questão, em português,
                 do mesmo nível e assunto.
 
-                Retorne apenas JSON:
+                Retorne APENAS JSON válido, sem texto antes ou depois:
 
                 {
                   "topic":"...",
@@ -55,46 +50,32 @@ public class FollowUpQuestionService {
                   "optionD":"...",
                   "correctAnswer":"A"
                 }
-                """
-                .formatted(
-                        question.getTopic(),
-                        question.getQuestion()
+                """.formatted(question.getTopic(), question.getQuestion());
+
+        Map<String, String> generated = AiJson.parse(
+                ollamaService.generate(prompt),
+                new TypeReference<>() {
+                }
+        );
+
+        for (String key : new String[]{"question", "optionA", "optionB",
+                "optionC", "optionD", "correctAnswer"}) {
+            String value = generated.get(key);
+            if (value == null || value.isBlank()) {
+                throw new AiResponseException(
+                        "A IA retornou uma questão incompleta (faltou: " + key + ")"
                 );
-
-        // usar ObjectMapper igual ao AdaptiveQuizService
-
-        String response =
-                ollamaService.generate(
-                        prompt
-                );
-
-        ObjectMapper mapper =
-                new ObjectMapper();
-
-        try {
-
-            Map<String, String> generated =
-                    mapper.readValue(
-                            response,
-                            new TypeReference<>() {}
-                    );
-
-            return new FollowUpQuestionResponse(
-                    generated.get("topic"),
-                    generated.get("question"),
-                    generated.get("optionA"),
-                    generated.get("optionB"),
-                    generated.get("optionC"),
-                    generated.get("optionD"),
-                    generated.get("correctAnswer")
-            );
-
-        } catch (Exception e) {
-
-            throw new RuntimeException(
-                    "Error generating follow-up question",
-                    e
-            );
+            }
         }
+
+        return new FollowUpQuestionResponse(
+                generated.get("topic"),
+                generated.get("question"),
+                generated.get("optionA"),
+                generated.get("optionB"),
+                generated.get("optionC"),
+                generated.get("optionD"),
+                generated.get("correctAnswer").trim().substring(0, 1).toUpperCase()
+        );
     }
 }

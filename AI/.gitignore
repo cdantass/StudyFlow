@@ -31,3 +31,8 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### StudyFlow ###
+src/main/resources/application.properties
+uploads/
+.env

@@ -43,6 +43,9 @@ class StudyMaterialServiceTest {
     @Mock
     private PdfTextExtractorService pdfTextExtractorService;
 
+    @Mock
+    private MaterialChunkService materialChunkService;
+
     @InjectMocks
     private StudyMaterialService service;
 
@@ -62,13 +65,15 @@ class StudyMaterialServiceTest {
     // ---------- register ----------
 
     @Test
-    @DisplayName("register: PDF é salvo e tem o texto extraído")
+    @DisplayName("register: PDF é salvo, tem o texto extraído e gera os chunks")
     void register_pdf_extractsText() {
         MockMultipartFile file = new MockMultipartFile(
                 "file", "aula.pdf", "application/pdf", "conteudo".getBytes());
         when(subjectRepository.findByIdAndUserId(2L, 1L)).thenReturn(Optional.of(subject));
         when(fileStorageService.save(file)).thenReturn("uploads/x_aula.pdf");
         when(pdfTextExtractorService.extractText("uploads/x_aula.pdf")).thenReturn("Texto do PDF");
+        when(repository.save(any(StudyMaterial.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         MaterialResponse response = service.register(1L, 2L, file);
 
@@ -82,6 +87,8 @@ class StudyMaterialServiceTest {
         assertThat(saved.getContentType()).isEqualTo("application/pdf");
         assertThat(saved.getExtractedText()).isEqualTo("Texto do PDF");
         assertThat(saved.getUploadDate()).isNotNull();
+
+        verify(materialChunkService).createChunks(saved);
 
         assertThat(response.subjectId()).isEqualTo(2L);
         assertThat(response.fileName()).isEqualTo("aula.pdf");
@@ -114,7 +121,7 @@ class StudyMaterialServiceTest {
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Subject not found");
 
-        verifyNoInteractions(fileStorageService, pdfTextExtractorService);
+        verifyNoInteractions(fileStorageService, pdfTextExtractorService, materialChunkService);
         verify(repository, never()).save(any());
     }
 
@@ -129,7 +136,7 @@ class StudyMaterialServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("File cannot be empty");
 
-        verifyNoInteractions(fileStorageService, pdfTextExtractorService);
+        verifyNoInteractions(fileStorageService, pdfTextExtractorService, materialChunkService);
         verify(repository, never()).save(any());
     }
 
@@ -198,7 +205,7 @@ class StudyMaterialServiceTest {
     // ---------- delete ----------
 
     @Test
-    @DisplayName("delete: remove o material")
+    @DisplayName("delete: remove o material e o arquivo físico")
     void delete_removesMaterial() {
         StudyMaterial material = material(5L);
         when(subjectRepository.findByIdAndUserId(2L, 1L)).thenReturn(Optional.of(subject));
@@ -207,6 +214,7 @@ class StudyMaterialServiceTest {
         service.delete(1L, 2L, 5L);
 
         verify(repository).delete(material);
+        verify(fileStorageService).delete("uploads/x_aula.pdf");
     }
 
     @Test
@@ -232,5 +240,6 @@ class StudyMaterialServiceTest {
                 .hasMessage("Material not found");
 
         verify(repository, never()).delete(any(StudyMaterial.class));
+        verifyNoInteractions(fileStorageService);
     }
 }

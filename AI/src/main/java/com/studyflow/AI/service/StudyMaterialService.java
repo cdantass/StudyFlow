@@ -31,11 +31,7 @@ public class StudyMaterialService {
             MultipartFile file
     ) {
 
-        Subject subject = subjectRepository
-                .findByIdAndUserId(subjectId, userId)
-                .orElseThrow(
-                        () -> new NotFoundException("Subject not found")
-                );
+        Subject subject = findSubject(userId, subjectId);
 
         if (file.isEmpty()) {
             throw new IllegalArgumentException("File cannot be empty");
@@ -46,9 +42,7 @@ public class StudyMaterialService {
         String extractedText = "";
 
         if ("application/pdf".equals(file.getContentType())) {
-
-            extractedText = pdfTextExtractorService
-                    .extractText(filePath);
+            extractedText = pdfTextExtractorService.extractText(filePath);
         }
 
         StudyMaterial studyMaterial = new StudyMaterial(
@@ -59,11 +53,9 @@ public class StudyMaterialService {
                 extractedText
         );
 
-        StudyMaterial savedMaterial =
-                repository.save(studyMaterial);
+        StudyMaterial savedMaterial = repository.save(studyMaterial);
 
-        materialChunkService
-                .createChunks(savedMaterial);
+        materialChunkService.createChunks(savedMaterial);
 
         return new MaterialResponse(studyMaterial);
     }
@@ -73,38 +65,19 @@ public class StudyMaterialService {
             Long subjectId,
             Long materialId
     ) {
+        findSubject(userId, subjectId);
 
-        subjectRepository
-                .findByIdAndUserId(subjectId, userId)
-                .orElseThrow(
-                        () -> new NotFoundException("Subject not found")
-                );
-
-        StudyMaterial studyMaterial = repository
-                .findByIdAndSubjectId(materialId, subjectId)
-                .orElseThrow(
-                        () -> new NotFoundException("Material not found")
-                );
-
-        return new MaterialResponse(studyMaterial);
+        return new MaterialResponse(findMaterial(materialId, subjectId));
     }
 
-    public List<MaterialResponse> findAll(
-            Long userId,
-            Long subjectId
-    ) {
+    public List<MaterialResponse> findAll(Long userId, Long subjectId) {
 
-        subjectRepository
-                .findByIdAndUserId(subjectId, userId)
-                .orElseThrow(
-                        () -> new NotFoundException("Subject not found")
-                );
+        findSubject(userId, subjectId);
 
         return repository.findAllBySubjectId(subjectId)
                 .stream()
                 .map(MaterialResponse::new)
                 .collect(Collectors.toList());
-
     }
 
     @Transactional
@@ -113,19 +86,26 @@ public class StudyMaterialService {
             Long subjectId,
             Long materialId
     ) {
+        findSubject(userId, subjectId);
 
-        subjectRepository
-                .findByIdAndUserId(subjectId, userId)
-                .orElseThrow(
-                        () -> new NotFoundException("Subject not found")
-                );
+        StudyMaterial studyMaterial = findMaterial(materialId, subjectId);
 
-        StudyMaterial studyMaterial = repository
-                .findByIdAndSubjectId(materialId, subjectId)
-                .orElseThrow(
-                        () -> new NotFoundException("Material not found")
-                );
+        String filePath = studyMaterial.getFilePath();
 
         repository.delete(studyMaterial);
+
+        fileStorageService.delete(filePath);
+    }
+
+    private Subject findSubject(Long userId, Long subjectId) {
+        return subjectRepository
+                .findByIdAndUserId(subjectId, userId)
+                .orElseThrow(() -> new NotFoundException("Subject not found"));
+    }
+
+    private StudyMaterial findMaterial(Long materialId, Long subjectId) {
+        return repository
+                .findByIdAndSubjectId(materialId, subjectId)
+                .orElseThrow(() -> new NotFoundException("Material not found"));
     }
 }

@@ -6,6 +6,7 @@ import com.studyflow.AI.entity.User;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,25 +17,23 @@ import java.util.List;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
 
     @Transactional
-    public UserResponse register(RegisterRequest dto){
+    public UserResponse register(RegisterRequest dto) {
         User user = new User(dto);
-
+        user.setPassword(passwordEncoder.encode(dto.password()));
         userRepository.save(user);
-
         return new UserResponse(user);
     }
 
-    public UserResponse findById(Long id){
+    public UserResponse findById(Long id) {
         User user = userRepository.findById(id)
-                .orElseThrow(
-                        () -> new NotFoundException("User not found")
-                );
-
+                .orElseThrow(() -> new NotFoundException("User not found"));
         return new UserResponse(user);
     }
-    public List<UserResponse> findAll(){
+
+    public List<UserResponse> findAll() {
         return userRepository.findAll()
                 .stream()
                 .map(UserResponse::new)
@@ -42,14 +41,10 @@ public class UserService {
     }
 
     @Transactional
-    public void delete(Long id){
+    public void delete(Long id) {
         User user = userRepository.findById(id)
-                .orElseThrow(
-                        () -> new NotFoundException("User not found")
-                );
-
+                .orElseThrow(() -> new NotFoundException("User not found"));
         user.setActive(false);
-
         userRepository.save(user);
     }
 }

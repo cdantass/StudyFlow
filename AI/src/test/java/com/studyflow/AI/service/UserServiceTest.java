@@ -12,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 import java.util.Optional;
@@ -29,13 +30,17 @@ class UserServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
     @InjectMocks
     private UserService userService;
 
     @Test
-    @DisplayName("register: salva usuário ativo e retorna os dados")
+    @DisplayName("register: salva usuário ativo com senha criptografada e retorna os dados")
     void register_savesActiveUserAndReturnsResponse() {
         RegisterRequest dto = new RegisterRequest("Ana", "ana@email.com", "123456");
+        when(passwordEncoder.encode("123456")).thenReturn("hash-123456");
 
         UserResponse response = userService.register(dto);
 
@@ -45,12 +50,27 @@ class UserServiceTest {
 
         assertThat(saved.getName()).isEqualTo("Ana");
         assertThat(saved.getEmail()).isEqualTo("ana@email.com");
-        assertThat(saved.getPassword()).isEqualTo("123456");
         assertThat(saved.getActive()).isTrue();
 
         assertThat(response.name()).isEqualTo("Ana");
         assertThat(response.email()).isEqualTo("ana@email.com");
         assertThat(response.active()).isTrue();
+    }
+
+    @Test
+    @DisplayName("register: nunca grava a senha em texto puro")
+    void register_doesNotStorePlainPassword() {
+        RegisterRequest dto = new RegisterRequest("Ana", "ana@email.com", "123456");
+        when(passwordEncoder.encode("123456")).thenReturn("hash-123456");
+
+        userService.register(dto);
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+
+        assertThat(captor.getValue().getPassword())
+                .isEqualTo("hash-123456")
+                .isNotEqualTo("123456");
     }
 
     @Test
