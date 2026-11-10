@@ -1,3 +1,4 @@
+
 package com.studyflow.AI.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -39,15 +40,10 @@ public class AdaptiveQuizService {
     private static final Set<String> VALID_ANSWERS = Set.of("A", "B", "C", "D");
 
     private final StudyAnalyticsService analyticsService;
-
     private final SubjectRepository subjectRepository;
-
     private final MaterialChunkRepository chunkRepository;
-
     private final QuizSessionRepository sessionRepository;
-
     private final QuizQuestionRepository questionRepository;
-
     private final OllamaService ollamaService;
 
     @Transactional
@@ -55,32 +51,28 @@ public class AdaptiveQuizService {
             Long subjectId,
             GenerateAdaptiveQuizRequest request
     ) {
-
-        Subject subject =
-                subjectRepository.findById(subjectId)
-                        .orElseThrow(() -> new NotFoundException("Subject not found"));
+        Subject subject = subjectRepository.findById(subjectId)
+                .orElseThrow(() -> new NotFoundException("Subject not found"));
 
         int quantity = request.quantity() == null
                 ? DEFAULT_QUANTITY
                 : Math.max(1, Math.min(request.quantity(), MAX_QUANTITY));
 
-        String difficulty =
-                request.difficulty() == null || request.difficulty().isBlank()
-                        ? "MEDIUM"
-                        : request.difficulty().trim().toUpperCase();
+        String difficulty = request.difficulty() == null
+                || request.difficulty().isBlank()
+                ? "MEDIUM"
+                : request.difficulty().trim().toUpperCase();
 
-        String weakTopics =
-                analyticsService.analyze(subjectId)
-                        .stream()
-                        .limit(3)
-                        .map(TopicPerformanceResponse::topic)
-                        .collect(Collectors.joining(", "));
+        String weakTopics = analyticsService.analyze(subjectId)
+                .stream()
+                .limit(3)
+                .map(TopicPerformanceResponse::topic)
+                .collect(Collectors.joining(", "));
 
-        List<String> chunks =
-                chunkRepository.findAllBySubjectId(subjectId)
-                        .stream()
-                        .map(MaterialChunk::getContent)
-                        .toList();
+        List<String> chunks = chunkRepository.findAllBySubjectId(subjectId)
+                .stream()
+                .map(MaterialChunk::getContent)
+                .toList();
 
         if (chunks.isEmpty()) {
             throw new IllegalArgumentException(
@@ -125,11 +117,11 @@ public class AdaptiveQuizService {
 
         List<Map<String, String>> generated = AiJson.parse(
                 ollamaService.generate(prompt),
-                new TypeReference<>() {
-                }
+                new TypeReference<>() {}
         );
 
         List<QuizQuestion> questions = generated.stream()
+                .filter(Objects::nonNull)
                 .map(this::toQuestion)
                 .filter(Objects::nonNull)
                 .limit(quantity)
@@ -144,6 +136,7 @@ public class AdaptiveQuizService {
         session.setDifficulty(difficulty);
         session.setTotalQuestions(questions.size());
         session.setCreatedAt(LocalDateTime.now());
+
         sessionRepository.save(session);
 
         for (QuizQuestion question : questions) {
@@ -179,28 +172,33 @@ public class AdaptiveQuizService {
         QuizSession session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new NotFoundException("Quiz session not found"));
 
-        List<QuizQuestionResponse> questions = questionRepository.findAllBySessionId(sessionId)
-                .stream()
-                .sorted(java.util.Comparator.comparing(QuizQuestion::getId))
-                .map(question -> new QuizQuestionResponse(
-                        question.getId(),
-                        question.getQuestion(),
-                        question.getOptionA(),
-                        question.getOptionB(),
-                        question.getOptionC(),
-                        question.getOptionD()
-                ))
-                .toList();
+        List<QuizQuestionResponse> questions =
+                questionRepository.findAllBySessionId(sessionId)
+                        .stream()
+                        .sorted(java.util.Comparator.comparing(QuizQuestion::getId))
+                        .map(question -> new QuizQuestionResponse(
+                                question.getId(),
+                                question.getQuestion(),
+                                question.getOptionA(),
+                                question.getOptionB(),
+                                question.getOptionC(),
+                                question.getOptionD()
+                        ))
+                        .toList();
 
         int total = session.getTotalQuestions() == null
                 ? questions.size()
                 : session.getTotalQuestions();
 
-        return new QuizSessionResponse(session.getId(), total, session.getDifficulty(), questions);
+        return new QuizSessionResponse(
+                session.getId(),
+                total,
+                session.getDifficulty(),
+                questions
+        );
     }
 
     private QuizQuestion toQuestion(Map<String, String> item) {
-
         String question = item.get("question");
         String a = item.get("optionA");
         String b = item.get("optionB");
@@ -213,14 +211,16 @@ public class AdaptiveQuizService {
             return null;
         }
 
-        String correct = answer.trim().substring(0, 1).toUpperCase();
+        String correct = answer.trim().toUpperCase(java.util.Locale.ROOT);
 
         if (!VALID_ANSWERS.contains(correct)) {
             return null;
         }
 
         QuizQuestion quizQuestion = new QuizQuestion();
-        quizQuestion.setTopic(isBlank(item.get("topic")) ? "Geral" : item.get("topic").trim());
+        quizQuestion.setTopic(
+                isBlank(item.get("topic")) ? "Geral" : item.get("topic").trim()
+        );
         quizQuestion.setQuestion(question.trim());
         quizQuestion.setOptionA(a.trim());
         quizQuestion.setOptionB(b.trim());

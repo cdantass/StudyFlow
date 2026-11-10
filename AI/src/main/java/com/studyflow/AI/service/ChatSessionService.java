@@ -1,9 +1,7 @@
-
 package com.studyflow.AI.service;
 
 import com.studyflow.AI.dto.chat.CreateChatSessionResponse;
 import com.studyflow.AI.entity.ChatSession;
-import com.studyflow.AI.dto.chat.ChatSessionResponse;
 import com.studyflow.AI.entity.Subject;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.ChatSessionRepository;

@@ -1,6 +1,6 @@
 package com.studyflow.AI.controller;
 
-import com.studyflow.AI.dto.chat.ChatSessionResponse;
+import com.studyflow.AI.dto.chat.ChatMessageResponse;
 import com.studyflow.AI.dto.chat.SendMessageRequest;
 import com.studyflow.AI.service.ChatService;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,7 +39,7 @@ class ChatControllerTest {
     @DisplayName("POST /chat/{sessionId}/messages: 200 com a resposta do assistente")
     void sendMessage_ok() throws Exception {
         when(service.sendMessage(1L, new SendMessageRequest("Oi")))
-                .thenReturn(new ChatSessionResponse(10L, "ASSISTANT", "Olá!"));
+                .thenReturn(new ChatMessageResponse(10L, "ASSISTANT", "Olá!"));
 
         mockMvc.perform(post("/chat/1/messages")
                         .contentType(MediaType.APPLICATION_JSON)

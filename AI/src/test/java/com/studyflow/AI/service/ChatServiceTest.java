@@ -2,7 +2,7 @@ package com.studyflow.AI.service;
 
 import com.studyflow.AI.chat.ChatMessage;
 import com.studyflow.AI.entity.ChatSession;
-import com.studyflow.AI.dto.chat.ChatSessionResponse;
+import com.studyflow.AI.dto.chat.ChatMessageResponse;
 import com.studyflow.AI.dto.chat.SendMessageRequest;
 import com.studyflow.AI.entity.MaterialChunk;
 import com.studyflow.AI.entity.Subject;
@@ -67,23 +67,51 @@ class ChatServiceTest {
             return message;
         });
 
-        ChatSessionResponse response = service.sendMessage(1L, new SendMessageRequest("Oi"));
+        ChatMessageResponse response =
+                service.sendMessage(
+                        1L,
+                        new SendMessageRequest("Oi")
+                );
 
-        ArgumentCaptor<ChatMessage> captor = ArgumentCaptor.forClass(ChatMessage.class);
-        verify(messageRepository, times(2)).save(captor.capture());
-        List<ChatMessage> saved = captor.getAllValues();
+        ArgumentCaptor<ChatMessage> captor =
+                ArgumentCaptor.forClass(
+                        ChatMessage.class
+                );
 
-        assertThat(saved.get(0).getRole()).isEqualTo("USER");
-        assertThat(saved.get(0).getContent()).isEqualTo("Oi");
-        assertThat(saved.get(0).getSession()).isSameAs(session);
+        verify(
+                messageRepository,
+                times(2)
+        ).save(captor.capture());
 
-        assertThat(saved.get(1).getRole()).isEqualTo("ASSISTANT");
-        assertThat(saved.get(1).getContent()).isEqualTo("Olá, como posso ajudar?");
-        assertThat(saved.get(1).getSession()).isSameAs(session);
+        List<ChatMessage> saved =
+                captor.getAllValues();
 
-        assertThat(response.id()).isEqualTo(10L);
-        assertThat(response.role()).isEqualTo("ASSISTANT");
-        assertThat(response.content()).isEqualTo("Olá, como posso ajudar?");
+        assertThat(saved.get(0).getRole())
+                .isEqualTo("USER");
+
+        assertThat(saved.get(0).getContent())
+                .isEqualTo("Oi");
+
+        assertThat(saved.get(0).getSession())
+                .isSameAs(session);
+
+        assertThat(saved.get(1).getRole())
+                .isEqualTo("ASSISTANT");
+
+        assertThat(saved.get(1).getContent())
+                .isEqualTo("Olá, como posso ajudar?");
+
+        assertThat(saved.get(1).getSession())
+                .isSameAs(session);
+
+        assertThat(response.id())
+                .isEqualTo(10L);
+
+        assertThat(response.role())
+                .isEqualTo("ASSISTANT");
+
+        assertThat(response.content())
+                .isEqualTo("Olá, como posso ajudar?");
     }
 
     @Test
