@@ -17,81 +17,37 @@ import java.util.List;
 public class StudyProfileService {
 
     private final StudyProfileRepository repository;
-
     private final UserRepository userRepository;
-
     private final StudyAnalyticsService analyticsService;
 
-    public StudyProfileResponse generate(
-            Long userId,
-            Long subjectId
-    ) {
+    public StudyProfileResponse generate(Long userId, Long subjectId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException("User not found"));
 
-        User user =
-                userRepository.findById(userId)
-                        .orElseThrow(
-                                () -> new NotFoundException(
-                                        "User not found"
-                                )
-                        );
+        List<TopicPerformanceResponse> performance = analyticsService.analyze(subjectId);
 
-        List<TopicPerformanceResponse> performance =
-                analyticsService.analyze(
-                        subjectId
-                );
+        int totalQuestions = performance.stream()
+                .mapToInt(TopicPerformanceResponse::totalQuestions)
+                .sum();
+        int totalCorrect = performance.stream()
+                .mapToInt(TopicPerformanceResponse::correctAnswers)
+                .sum();
+        double accuracy = totalQuestions == 0 ? 0.0 : totalCorrect * 100.0 / totalQuestions;
 
-        int totalQuestions =
-                performance.stream()
-                        .mapToInt(
-                                TopicPerformanceResponse
-                                        ::totalQuestions
-                        )
-                        .sum();
+        String weakest = performance.isEmpty() ? null : performance.getFirst().topic();
+        String strongest = performance.isEmpty() ? null : performance.getLast().topic();
 
-        int totalCorrect =
-                performance.stream()
-                        .mapToInt(
-                                TopicPerformanceResponse
-                                        ::correctAnswers
-                        )
-                        .sum();
-
-        double accuracy =
-                totalQuestions == 0
-                        ? 0
-                        : totalCorrect * 100.0
-                        / totalQuestions;
-
-        String weakest =
-                performance.getFirst()
-                        .topic();
-
-        String strongest =
-                performance.getLast()
-                        .topic();
-
-        StudyProfile profile =
-                repository.findByUserId(userId)
-                        .orElseGet(
-                                StudyProfile::new
-                        );
-
+        StudyProfile profile = repository.findByUserId(userId).orElseGet(StudyProfile::new);
         profile.setUser(user);
         profile.setTotalQuestions(totalQuestions);
         profile.setTotalCorrectAnswers(totalCorrect);
         profile.setOverallAccuracy(accuracy);
         profile.setWeakestTopic(weakest);
         profile.setStrongestTopic(strongest);
-
         repository.save(profile);
 
         return new StudyProfileResponse(
-                userId,
-                totalQuestions,
-                totalCorrect,
-                accuracy,
-                strongest,
-                weakest
+                userId, totalQuestions, totalCorrect, accuracy, strongest, weakest
         );
     }
 }

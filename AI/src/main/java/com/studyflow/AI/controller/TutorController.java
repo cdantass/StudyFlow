@@ -3,6 +3,7 @@ package com.studyflow.AI.controller;
 import com.studyflow.AI.dto.tutor.TutorRequest;
 import com.studyflow.AI.dto.tutor.TutorResponse;
 import com.studyflow.AI.service.TutorService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,7 +16,7 @@ public class TutorController {
 
     @PostMapping
     public TutorResponse process(
-            @RequestBody TutorRequest request
+            @Valid @RequestBody TutorRequest request
     ) {
 
         return service.process(

@@ -1,7 +1,6 @@
 package com.studyflow.AI.entity;
 
 import com.studyflow.AI.chat.ChatMessage;
-import com.studyflow.AI.chat.ChatSession;
 import com.studyflow.AI.dto.subject.RegisterSubject;
 import com.studyflow.AI.dto.users.RegisterRequest;
 import org.junit.jupiter.api.DisplayName;

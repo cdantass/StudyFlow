@@ -5,113 +5,67 @@ import com.studyflow.AI.dto.quiz.QuizResultResponse;
 import com.studyflow.AI.dto.quiz.SubmitAnswerRequest;
 import com.studyflow.AI.entity.QuizAttempt;
 import com.studyflow.AI.entity.QuizQuestion;
+import com.studyflow.AI.entity.QuizSession;
+import com.studyflow.AI.infra.exception.ConflictException;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.QuizAttemptRepository;
 import com.studyflow.AI.repository.QuizQuestionRepository;
+import com.studyflow.AI.repository.QuizSessionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
 public class QuizService {
 
     private final QuizExplanationService explanationService;
-
     private final QuizQuestionRepository questionRepository;
-
     private final QuizAttemptRepository attemptRepository;
+    private final QuizSessionRepository sessionRepository;
 
     @Transactional
-    public QuizAnswerResponse submitAnswer(
-            Long questionId,
-            SubmitAnswerRequest request
-    ) {
+    public QuizAnswerResponse submitAnswer(Long questionId, SubmitAnswerRequest request) {
+        QuizQuestion question = questionRepository.findById(questionId)
+                .orElseThrow(() -> new NotFoundException("Question not found"));
 
-        QuizQuestion question =
-                questionRepository.findById(questionId)
-                        .orElseThrow(
-                                () -> new NotFoundException(
-                                        "Question not found"
-                                )
-                        );
-
-        boolean correct =
-                request.answer()
-                        .equalsIgnoreCase(
-                                question.getCorrectAnswer()
-                        );
-
-        QuizAttempt attempt =
-                new QuizAttempt();
-
-        attempt.setQuestion(question);
-
-        attempt.setUserAnswer(
-                request.answer()
-        );
-
-        attempt.setCorrect(
-                correct
-        );
-
-        attempt.setAnsweredAt(
-                LocalDateTime.now()
-        );
-
-        attemptRepository.save(
-                attempt
-        );
-
-        String explanation = null;
-
-        if (!correct) {
-
-            explanation =
-                    explanationService.explain(
-                            question
-                    );
+        if (attemptRepository.existsByQuestionId(questionId)) {
+            throw new ConflictException("This question has already been answered");
         }
 
-        return new QuizAnswerResponse(
-                correct,
-                question.getCorrectAnswer(),
-                explanation
-        );
+        String normalizedAnswer = request.answer().trim().toUpperCase(Locale.ROOT);
+        boolean correct = normalizedAnswer.equalsIgnoreCase(question.getCorrectAnswer().trim());
+
+        QuizAttempt attempt = new QuizAttempt();
+        attempt.setQuestion(question);
+        attempt.setUserAnswer(normalizedAnswer);
+        attempt.setCorrect(correct);
+        attempt.setAnsweredAt(LocalDateTime.now());
+        attemptRepository.save(attempt);
+
+        String explanation = correct ? null : explanationService.explain(question);
+        return new QuizAnswerResponse(correct, question.getCorrectAnswer(), explanation);
     }
 
-    public QuizResultResponse getResult(
-            Long sessionId
-    ) {
+    @Transactional
+    public QuizResultResponse getResult(Long sessionId) {
+        QuizSession session = sessionRepository.findById(sessionId)
+                .orElseThrow(() -> new NotFoundException("Quiz session not found"));
 
-        List<QuizAttempt> attempts =
-                attemptRepository
-                        .findAllByQuestionSessionId(
-                                sessionId
-                        );
+        List<QuizAttempt> attempts = attemptRepository.findAllByQuestionSessionId(sessionId);
+        int total = session.getTotalQuestions() != null
+                ? session.getTotalQuestions()
+                : questionRepository.findAllBySessionId(sessionId).size();
+        int correct = (int) attempts.stream().filter(QuizAttempt::getCorrect).count();
+        double percentage = total == 0 ? 0.0 : correct * 100.0 / total;
 
-        int total =
-                attempts.size();
+        session.setScore((int) Math.round(percentage));
+        sessionRepository.save(session);
 
-        int correct =
-                (int) attempts.stream()
-                        .filter(
-                                QuizAttempt::getCorrect
-                        )
-                        .count();
-
-        double percentage =
-                total == 0
-                        ? 0
-                        : (correct * 100.0) / total;
-
-        return new QuizResultResponse(
-                total,
-                correct,
-                percentage
-        );
+        return new QuizResultResponse(total, correct, percentage);
     }
 }

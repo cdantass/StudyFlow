@@ -41,8 +41,20 @@ public class StudyMaterialService {
 
         String extractedText = "";
 
-        if ("application/pdf".equals(file.getContentType())) {
-            extractedText = pdfTextExtractorService.extractText(filePath);
+        if ("application/pdf".equalsIgnoreCase(file.getContentType())) {
+            try {
+                extractedText = pdfTextExtractorService.extractText(filePath);
+            } catch (RuntimeException exception) {
+                fileStorageService.delete(filePath);
+                throw exception;
+            }
+
+            if (extractedText == null || extractedText.isBlank()) {
+                fileStorageService.delete(filePath);
+                throw new IllegalArgumentException(
+                        "The PDF contains no extractable text. Scanned PDFs are not supported yet."
+                );
+            }
         }
 
         StudyMaterial studyMaterial = new StudyMaterial(
@@ -53,9 +65,8 @@ public class StudyMaterialService {
                 extractedText
         );
 
-        StudyMaterial savedMaterial = repository.save(studyMaterial);
-
-        materialChunkService.createChunks(savedMaterial);
+        repository.save(studyMaterial);
+        materialChunkService.createChunks(studyMaterial);
 
         return new MaterialResponse(studyMaterial);
     }

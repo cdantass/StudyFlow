@@ -1,8 +1,8 @@
 package com.studyflow.AI.service;
 
 import com.studyflow.AI.chat.ChatMessage;
-import com.studyflow.AI.chat.ChatSession;
-import com.studyflow.AI.dto.chat.ChatMessageResponse;
+import com.studyflow.AI.entity.ChatSession;
+import com.studyflow.AI.dto.chat.ChatSessionResponse;
 import com.studyflow.AI.dto.chat.SendMessageRequest;
 import com.studyflow.AI.entity.MaterialChunk;
 import com.studyflow.AI.entity.Subject;
@@ -67,7 +67,7 @@ class ChatServiceTest {
             return message;
         });
 
-        ChatMessageResponse response = service.sendMessage(1L, new SendMessageRequest("Oi"));
+        ChatSessionResponse response = service.sendMessage(1L, new SendMessageRequest("Oi"));
 
         ArgumentCaptor<ChatMessage> captor = ArgumentCaptor.forClass(ChatMessage.class);
         verify(messageRepository, times(2)).save(captor.capture());

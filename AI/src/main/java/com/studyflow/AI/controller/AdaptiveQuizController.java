@@ -1,7 +1,9 @@
 package com.studyflow.AI.controller;
 
 import com.studyflow.AI.dto.quiz.GenerateAdaptiveQuizRequest;
+import com.studyflow.AI.dto.quiz.QuizSessionResponse;
 import com.studyflow.AI.service.AdaptiveQuizService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -15,14 +17,10 @@ public class AdaptiveQuizController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Long generate(
+    public QuizSessionResponse generate(
             @PathVariable Long subjectId,
-            @RequestBody GenerateAdaptiveQuizRequest request
+            @Valid @RequestBody GenerateAdaptiveQuizRequest request
     ) {
-
-        return service.generateAdaptiveQuiz(
-                subjectId,
-                request
-        );
+        return service.generateAdaptiveQuiz(subjectId, request);
     }
 }

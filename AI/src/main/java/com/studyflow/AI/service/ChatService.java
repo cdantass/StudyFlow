@@ -1,8 +1,8 @@
 package com.studyflow.AI.service;
 
 import com.studyflow.AI.chat.ChatMessage;
-import com.studyflow.AI.chat.ChatSession;
-import com.studyflow.AI.dto.chat.ChatMessageResponse;
+import com.studyflow.AI.entity.ChatSession;
+import com.studyflow.AI.dto.chat.ChatSessionResponse;
 import com.studyflow.AI.dto.chat.SendMessageRequest;
 import com.studyflow.AI.entity.MaterialChunk;
 import com.studyflow.AI.ia.ContextLimiter;
@@ -29,7 +29,7 @@ public class ChatService {
     private final OllamaService ollamaService;
     private final SemanticSearchService semanticSearchService;
 
-    public ChatMessageResponse sendMessage(
+    public ChatSessionResponse sendMessage(
             Long sessionId,
             SendMessageRequest dto
     ) {
@@ -61,7 +61,7 @@ public class ChatService {
         ChatMessage assistantMessage = new ChatMessage(session, "ASSISTANT", answer);
         messageRepository.save(assistantMessage);
 
-        return new ChatMessageResponse(
+        return new ChatSessionResponse(
                 assistantMessage.getId(),
                 assistantMessage.getRole(),
                 assistantMessage.getContent()

@@ -1,6 +1,5 @@
-package com.studyflow.AI.chat;
+package com.studyflow.AI.entity;
 
-import com.studyflow.AI.entity.Subject;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;

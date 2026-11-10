@@ -3,6 +3,8 @@ package com.studyflow.AI.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.studyflow.AI.dto.analytics.TopicPerformanceResponse;
 import com.studyflow.AI.dto.quiz.GenerateAdaptiveQuizRequest;
+import com.studyflow.AI.dto.quiz.QuizQuestionResponse;
+import com.studyflow.AI.dto.quiz.QuizSessionResponse;
 import com.studyflow.AI.entity.MaterialChunk;
 import com.studyflow.AI.entity.QuizQuestion;
 import com.studyflow.AI.entity.QuizSession;
@@ -18,6 +20,7 @@ import com.studyflow.AI.repository.QuizSessionRepository;
 import com.studyflow.AI.repository.SubjectRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -47,7 +50,8 @@ public class AdaptiveQuizService {
 
     private final OllamaService ollamaService;
 
-    public Long generateAdaptiveQuiz(
+    @Transactional
+    public QuizSessionResponse generateAdaptiveQuiz(
             Long subjectId,
             GenerateAdaptiveQuizRequest request
     ) {
@@ -140,7 +144,7 @@ public class AdaptiveQuizService {
         session.setDifficulty(difficulty);
         session.setTotalQuestions(questions.size());
         session.setCreatedAt(LocalDateTime.now());
-        session = sessionRepository.save(session);
+        sessionRepository.save(session);
 
         for (QuizQuestion question : questions) {
             question.setSession(session);
@@ -148,7 +152,51 @@ public class AdaptiveQuizService {
 
         questionRepository.saveAll(questions);
 
-        return session.getId();
+        List<QuizQuestionResponse> questionResponses = questions.stream()
+                .sorted(java.util.Comparator.comparing(
+                        QuizQuestion::getId,
+                        java.util.Comparator.nullsLast(Long::compareTo)
+                ))
+                .map(question -> new QuizQuestionResponse(
+                        question.getId(),
+                        question.getQuestion(),
+                        question.getOptionA(),
+                        question.getOptionB(),
+                        question.getOptionC(),
+                        question.getOptionD()
+                ))
+                .toList();
+
+        return new QuizSessionResponse(
+                session.getId(),
+                questions.size(),
+                difficulty,
+                questionResponses
+        );
+    }
+
+    public QuizSessionResponse getSession(Long sessionId) {
+        QuizSession session = sessionRepository.findById(sessionId)
+                .orElseThrow(() -> new NotFoundException("Quiz session not found"));
+
+        List<QuizQuestionResponse> questions = questionRepository.findAllBySessionId(sessionId)
+                .stream()
+                .sorted(java.util.Comparator.comparing(QuizQuestion::getId))
+                .map(question -> new QuizQuestionResponse(
+                        question.getId(),
+                        question.getQuestion(),
+                        question.getOptionA(),
+                        question.getOptionB(),
+                        question.getOptionC(),
+                        question.getOptionD()
+                ))
+                .toList();
+
+        int total = session.getTotalQuestions() == null
+                ? questions.size()
+                : session.getTotalQuestions();
+
+        return new QuizSessionResponse(session.getId(), total, session.getDifficulty(), questions);
     }
 
     private QuizQuestion toQuestion(Map<String, String> item) {

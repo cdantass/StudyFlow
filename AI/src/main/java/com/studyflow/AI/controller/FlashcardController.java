@@ -3,6 +3,7 @@ package com.studyflow.AI.controller;
 import com.studyflow.AI.dto.flashcard.FlashcardResponse;
 import com.studyflow.AI.dto.flashcard.GenerateFlashcardsRequest;
 import com.studyflow.AI.service.FlashcardService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -20,7 +21,7 @@ public class FlashcardController {
     @ResponseStatus(HttpStatus.CREATED)
     public List<FlashcardResponse> generate(
             @PathVariable Long subjectId,
-            @RequestBody GenerateFlashcardsRequest request
+            @Valid @RequestBody GenerateFlashcardsRequest request
     ) {
 
         return service.generate(
