@@ -1,4 +1,3 @@
-
 package com.studyflow.AI.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -11,10 +10,9 @@ import com.studyflow.AI.ia.AiJson;
 import com.studyflow.AI.ia.ContextLimiter;
 import com.studyflow.AI.ia.OllamaService;
 import com.studyflow.AI.infra.exception.AiResponseException;
-import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.FlashcardRepository;
 import com.studyflow.AI.repository.MaterialChunkRepository;
-import com.studyflow.AI.repository.SubjectRepository;
+import com.studyflow.AI.service.SubjectOwnershipService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -31,27 +29,47 @@ public class FlashcardService {
     private static final int MAX_QUANTITY = 30;
 
     private final FlashcardRepository repository;
-    private final SubjectRepository subjectRepository;
+
     private final MaterialChunkRepository chunkRepository;
+
     private final OllamaService ollamaService;
+
+    private final SubjectOwnershipService ownershipService;
 
     public List<FlashcardResponse> generate(
             Long subjectId,
             GenerateFlashcardsRequest request
     ) {
-        Subject subject = subjectRepository.findById(subjectId)
-                .orElseThrow(() -> new NotFoundException("Subject not found"));
 
-        int quantity = request.quantity() == null
-                ? DEFAULT_QUANTITY
-                : Math.max(1, Math.min(request.quantity(), MAX_QUANTITY));
+        Subject subject =
+                ownershipService.validateOwner(
+                        subjectId
+                );
 
-        List<String> chunks = chunkRepository.findAllBySubjectId(subjectId)
-                .stream()
-                .map(MaterialChunk::getContent)
-                .toList();
+        int quantity =
+                request.quantity() == null
+                        ? DEFAULT_QUANTITY
+                        : Math.max(
+                        1,
+                        Math.min(
+                                request.quantity(),
+                                MAX_QUANTITY
+                        )
+                );
+
+        List<String> chunks =
+                chunkRepository
+                        .findAllBySubjectId(
+                                subject.getId()
+                        )
+                        .stream()
+                        .map(
+                                MaterialChunk::getContent
+                        )
+                        .toList();
 
         if (chunks.isEmpty()) {
+
             throw new IllegalArgumentException(
                     "Subject has no materials to generate flashcards from"
             );
@@ -61,9 +79,7 @@ public class FlashcardService {
                 Com base exclusivamente no conteúdo abaixo,
                 gere %d flashcards em português.
 
-                Retorne APENAS JSON válido, sem texto antes ou depois.
-
-                Exemplo:
+                Retorne APENAS JSON válido.
 
                 [
                   {
@@ -75,50 +91,114 @@ public class FlashcardService {
                 CONTEÚDO:
 
                 %s
-                """.formatted(
-                quantity,
-                ContextLimiter.join(chunks, MAX_CONTEXT_CHARS)
-        );
+                """
+                .formatted(
+                        quantity,
+                        ContextLimiter.join(
+                                chunks,
+                                MAX_CONTEXT_CHARS
+                        )
+                );
 
-        List<Map<String, String>> generated = AiJson.parse(
-                ollamaService.generate(prompt),
-                new TypeReference<>() {}
-        );
+        List<Map<String, String>> generated =
+                AiJson.parse(
+                        ollamaService.generate(
+                                prompt
+                        ),
+                        new TypeReference<
+                                List<Map<String, String>>
+                                >() {
+                        }
+                );
 
-        List<Flashcard> flashcards = generated.stream()
-                .filter(Objects::nonNull)
-                .filter(card -> notBlank(card.get("question"))
-                        && notBlank(card.get("answer")))
-                .limit(quantity)
-                .map(card -> {
-                    Flashcard flashcard = new Flashcard();
-                    flashcard.setSubject(subject);
-                    flashcard.setQuestion(card.get("question").trim());
-                    flashcard.setAnswer(card.get("answer").trim());
-                    return flashcard;
-                })
-                .toList();
+        List<Flashcard> flashcards =
+                generated.stream()
+                        .filter(
+                                Objects::nonNull
+                        )
+                        .filter(
+                                card ->
+                                        notBlank(
+                                                card.get(
+                                                        "question"
+                                                )
+                                        )
+                                                &&
+                                                notBlank(
+                                                        card.get(
+                                                                "answer"
+                                                        )
+                                                )
+                        )
+                        .limit(quantity)
+                        .map(card -> {
+
+                            Flashcard flashcard =
+                                    new Flashcard();
+
+                            flashcard.setSubject(
+                                    subject
+                            );
+
+                            flashcard.setQuestion(
+                                    card.get(
+                                            "question"
+                                    ).trim()
+                            );
+
+                            flashcard.setAnswer(
+                                    card.get(
+                                            "answer"
+                                    ).trim()
+                            );
+
+                            return flashcard;
+                        })
+                        .toList();
 
         if (flashcards.isEmpty()) {
+
             throw new AiResponseException(
                     "A IA não retornou flashcards válidos"
             );
         }
 
-        return repository.saveAll(flashcards)
+        return repository
+                .saveAll(
+                        flashcards
+                )
                 .stream()
-                .map(FlashcardResponse::new)
+                .map(
+                        FlashcardResponse::new
+                )
                 .toList();
     }
 
-    public List<FlashcardResponse> findAll(Long subjectId) {
-        return repository.findAllBySubjectId(subjectId)
+    public List<FlashcardResponse> findAll(
+            Long subjectId
+    ) {
+
+        Subject subject =
+                ownershipService.validateOwner(
+                        subjectId
+                );
+
+        return repository
+                .findAllBySubjectId(
+                        subject.getId()
+                )
                 .stream()
-                .map(FlashcardResponse::new)
+                .map(
+                        FlashcardResponse::new
+                )
                 .toList();
     }
 
-    private boolean notBlank(String value) {
-        return value != null && !value.isBlank();
+    private boolean notBlank(
+            String value
+    ) {
+
+        return value != null
+                && !value.isBlank();
     }
 }

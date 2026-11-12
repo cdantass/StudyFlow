@@ -7,7 +7,7 @@ import com.studyflow.AI.entity.Subject;
 import com.studyflow.AI.entity.User;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.SubjectRepository;
-import com.studyflow.AI.repository.UserRepository;
+import com.studyflow.AI.security.CurrentUserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,74 +19,136 @@ import java.util.List;
 public class SubjectService {
 
     private final SubjectRepository subjectRepository;
-    private final UserRepository userRepository;
+
+    private final CurrentUserService currentUserService;
 
     @Transactional
-    public SubjectResponse register(Long userId, RegisterSubject dto) {
+    public SubjectResponse register(
+            RegisterSubject dto
+    ) {
 
-        User user = userRepository.findById(userId)
-                .orElseThrow(
-                        () -> new NotFoundException("User not found")
+        User currentUser =
+                currentUserService
+                        .getCurrentUser();
+
+        Subject subject =
+                new Subject(
+                        dto,
+                        currentUser
                 );
 
-        Subject subject = new Subject(dto, user);
+        subjectRepository.save(
+                subject
+        );
 
-        subjectRepository.save(subject);
-
-        return new SubjectResponse(subject);
+        return new SubjectResponse(
+                subject
+        );
     }
 
-    public SubjectResponse findById(Long userId, Long subjectId) {
+    public SubjectResponse findById(
+            Long subjectId
+    ) {
 
-        Subject subject = subjectRepository
-                .findByIdAndUserId(subjectId, userId)
-                .orElseThrow(
-                        () -> new NotFoundException("Subject not found")
-                );
+        Long currentUserId =
+                currentUserService
+                        .getCurrentUser()
+                        .getId();
 
-        return new SubjectResponse(subject);
+        Subject subject =
+                subjectRepository
+                        .findByIdAndUserId(
+                                subjectId,
+                                currentUserId
+                        )
+                        .orElseThrow(
+                                () ->
+                                        new NotFoundException(
+                                                "Subject not found"
+                                        )
+                        );
+
+        return new SubjectResponse(
+                subject
+        );
     }
 
-    public List<SubjectResponse> findAll(Long userId) {
+    public List<SubjectResponse> findAll() {
 
-        userRepository.findById(userId)
-                .orElseThrow(
-                        () -> new NotFoundException("User not found")
-                );
+        Long currentUserId =
+                currentUserService
+                        .getCurrentUser()
+                        .getId();
 
-        return subjectRepository.findAllByUserId(userId)
+        return subjectRepository
+                .findAllByUserId(
+                        currentUserId
+                )
                 .stream()
-                .map(SubjectResponse::new)
+                .map(
+                        SubjectResponse::new
+                )
                 .toList();
     }
 
     @Transactional
     public SubjectResponse update(
-            Long userId,
             Long subjectId,
             UpdateSubject dto
     ) {
 
-        Subject subject = subjectRepository
-                .findByIdAndUserId(subjectId, userId)
-                .orElseThrow(
-                        () -> new NotFoundException("Subject not found")
-                );
+        Long currentUserId =
+                currentUserService
+                        .getCurrentUser()
+                        .getId();
 
-        subject.setTitle(dto.title());
+        Subject subject =
+                subjectRepository
+                        .findByIdAndUserId(
+                                subjectId,
+                                currentUserId
+                        )
+                        .orElseThrow(
+                                () ->
+                                        new NotFoundException(
+                                                "Subject not found"
+                                        )
+                        );
 
-        return new SubjectResponse(subject);
+        subject.setTitle(
+                dto.title()
+        );
+
+        return new SubjectResponse(
+                subject
+        );
     }
 
     @Transactional
-    public void delete(Long userId, Long subjectId) {
+    public void delete(
+            Long subjectId
+    ) {
 
-        Subject subject = subjectRepository
-                .findByIdAndUserId(subjectId, userId)
-                .orElseThrow(
-                        () -> new NotFoundException("Subject not found")
-                );
+        Long currentUserId =
+                currentUserService
+                        .getCurrentUser()
+                        .getId();
 
-        subjectRepository.delete(subject);
+        Subject subject =
+                subjectRepository
+                        .findByIdAndUserId(
+                                subjectId,
+                                currentUserId
+                        )
+                        .orElseThrow(
+                                () ->
+                                        new NotFoundException(
+                                                "Subject not found"
+                                        )
+                        );
+
+        subjectRepository.delete(
+                subject
+        );
     }
 }

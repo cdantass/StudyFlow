@@ -6,6 +6,7 @@ import com.studyflow.AI.repository.MaterialChunkRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -18,40 +19,27 @@ public class MaterialChunkService {
 
     private final EmbeddingService embeddingService;
 
-    public void createChunks(
-            StudyMaterial material
-    ) {
+    public void createChunks(StudyMaterial material) {
 
-        List<String> chunks =
-                chunkService.chunk(
-                        material.getExtractedText()
-                );
+        List<String> contents = chunkService.chunk(material.getExtractedText());
 
-        for (
-                int index = 0;
-                index < chunks.size();
-                index++
-        ) {
+        List<MaterialChunk> chunks = new ArrayList<>(contents.size());
 
-            String content = chunks.get(index);
+        for (int index = 0; index < contents.size(); index++) {
 
-            List<Double> embedding =
-                    embeddingService.generateEmbedding(
-                            content
-                    );
+            String content = contents.get(index);
 
-            MaterialChunk chunk =
-                    new MaterialChunk();
-
+            MaterialChunk chunk = new MaterialChunk();
             chunk.setMaterial(material);
             chunk.setChunkIndex(index);
             chunk.setContent(content);
-
             chunk.setEmbedding(
-                    embedding.toString()
+                    embeddingService.generateEmbedding(content).toString()
             );
 
-            repository.save(chunk);
+            chunks.add(chunk);
         }
+
+        repository.saveAll(chunks);
     }
 }

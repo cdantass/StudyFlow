@@ -17,8 +17,8 @@ import java.util.List;
         description = "Operations related to study subjects"
 )
 @RestController
-@RequestMapping("/users/{userId}/subjects")
 @RequiredArgsConstructor
+@RequestMapping("/subjects")
 public class SubjectController {
 
     private final SubjectService service;
@@ -26,42 +26,36 @@ public class SubjectController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public SubjectResponse register(
-            @PathVariable Long userId,
-            @RequestBody @Valid RegisterSubject dto
+            @Valid @RequestBody RegisterSubject dto
     ) {
-        return service.register(userId, dto);
+        return service.register(dto);
     }
 
     @GetMapping
-    public List<SubjectResponse> findAll(
-            @PathVariable Long userId
-    ) {
-        return service.findAll(userId);
+    public List<SubjectResponse> findAll() {
+        return service.findAll();
     }
 
     @GetMapping("/{subjectId}")
     public SubjectResponse findById(
-            @PathVariable Long userId,
             @PathVariable Long subjectId
     ) {
-        return service.findById(userId, subjectId);
+        return service.findById(subjectId);
     }
 
     @PutMapping("/{subjectId}")
     public SubjectResponse update(
-            @PathVariable Long userId,
             @PathVariable Long subjectId,
-            @RequestBody @Valid UpdateSubject dto
+            @Valid @RequestBody UpdateSubject dto
     ) {
-        return service.update(userId, subjectId, dto);
+        return service.update(subjectId, dto);
     }
 
     @DeleteMapping("/{subjectId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(
-            @PathVariable Long userId,
             @PathVariable Long subjectId
     ) {
-        service.delete(userId, subjectId);
+        service.delete(subjectId);
     }
 }

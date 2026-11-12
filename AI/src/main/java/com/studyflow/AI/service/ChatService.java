@@ -13,7 +13,8 @@ import com.studyflow.AI.repository.ChatSessionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.util.Comparator;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -21,9 +22,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ChatService {
 
-    private static final int HISTORY_LIMIT = 10;
     private static final int MAX_CONTEXT_CHARS = 8_000;
 
+    private final SubjectOwnershipService ownershipService;
     private final ChatMessageRepository messageRepository;
     private final ChatSessionRepository sessionRepository;
     private final OllamaService ollamaService;
@@ -36,71 +37,61 @@ public class ChatService {
 
         ChatSession session =
                 sessionRepository.findById(sessionId)
-                        .orElseThrow(
-                                () -> new NotFoundException(
-                                        "Session not found"
-                                )
-                        );
+                        .orElseThrow(() -> new NotFoundException("Session not found"));
+
+        // Antes faltava: qualquer usuário autenticado podia escrever na sessão de outro.
+        ownershipService.validateOwner(session.getSubject().getId());
 
         if (dto.message() == null || dto.message().isBlank()) {
-            throw new IllegalArgumentException(
-                    "Message cannot be empty"
-            );
+            throw new IllegalArgumentException("Message cannot be empty");
         }
 
+        // Só as 10 últimas mensagens, em vez de carregar o chat inteiro.
         List<ChatMessage> history =
-                messageRepository.findAllBySessionId(sessionId)
-                        .stream()
-                        .sorted(
-                                Comparator.comparing(
-                                        ChatMessage::getId
-                                )
-                        )
-                        .toList();
+                new ArrayList<>(messageRepository.findTop10BySessionIdOrderByIdDesc(sessionId));
+        Collections.reverse(history);
 
-        if (history.size() > HISTORY_LIMIT) {
-
-            history =
-                    history.subList(
-                            history.size() - HISTORY_LIMIT,
-                            history.size()
-                    );
-        }
-
-        ChatMessage userMessage =
-                new ChatMessage(
-                        session,
-                        "USER",
-                        dto.message()
-                );
-
-        messageRepository.save(userMessage);
+        ChatMessage userMessage = new ChatMessage(session, "USER", dto.message());
 
         String answer =
                 ollamaService.generate(
-                        buildPrompt(
-                                session,
-                                history,
-                                dto.message()
-                        )
+                        buildPrompt(session, history, dto.message())
                 );
 
-        ChatMessage assistantMessage =
-                new ChatMessage(
-                        session,
-                        "ASSISTANT",
-                        answer
-                );
+        // Salva o par só depois que a IA respondeu; se o Ollama falhar,
+        // não sobra uma mensagem de usuário "órfã" no histórico.
+        messageRepository.save(userMessage);
 
-        messageRepository.save(
-                assistantMessage
-        );
+        ChatMessage assistantMessage = new ChatMessage(session, "ASSISTANT", answer);
+
+        messageRepository.save(assistantMessage);
 
         return new ChatMessageResponse(
                 assistantMessage.getId(),
                 assistantMessage.getRole(),
                 assistantMessage.getContent()
         );
+    }
+
+    public List<ChatMessageResponse> findMessages(Long sessionId) {
+
+        ChatSession session =
+                sessionRepository.findById(sessionId)
+                        .orElseThrow(() -> new NotFoundException("Session not found"));
+
+        ownershipService.validateOwner(session.getSubject().getId());
+
+        return messageRepository
+                .findAllBySessionIdOrderByIdAsc(sessionId)
+                .stream()
+                .map(message ->
+                        new ChatMessageResponse(
+                                message.getId(),
+                                message.getRole(),
+                                message.getContent()
+                        )
+                )
+                .toList();
     }
 
     private String buildPrompt(
@@ -122,29 +113,16 @@ public class ChatService {
             context =
                     ContextLimiter.truncate(
                             chunks.stream()
-                                    .map(
-                                            MaterialChunk::getContent
-                                    )
-                                    .collect(
-                                            Collectors.joining(
-                                                    "\n\n"
-                                            )
-                                    ),
+                                    .map(MaterialChunk::getContent)
+                                    .collect(Collectors.joining("\n\n")),
                             MAX_CONTEXT_CHARS
                     );
         }
 
         String conversation =
                 history.stream()
-                        .map(
-                                m ->
-                                        m.getRole()
-                                                + ": "
-                                                + m.getContent()
-                        )
-                        .collect(
-                                Collectors.joining("\n")
-                        );
+                        .map(m -> m.getRole() + ": " + m.getContent())
+                        .collect(Collectors.joining("\n"));
 
         return """
                 Você é um tutor. Responda em português, de forma clara.
@@ -162,10 +140,6 @@ public class ChatService {
                 USER: %s
                 ASSISTANT:
                 """
-                .formatted(
-                        context,
-                        conversation,
-                        message
-                );
+                .formatted(context, conversation, message);
     }
 }

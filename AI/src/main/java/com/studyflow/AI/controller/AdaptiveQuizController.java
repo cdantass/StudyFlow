@@ -21,6 +21,20 @@ public class AdaptiveQuizController {
             @PathVariable Long subjectId,
             @Valid @RequestBody GenerateAdaptiveQuizRequest request
     ) {
-        return service.generateAdaptiveQuiz(subjectId, request);
+
+        return service.generateAdaptiveQuiz(
+                subjectId,
+                request
+        );
+    }
+
+    @GetMapping("/{sessionId}")
+    public QuizSessionResponse getSession(
+            @PathVariable Long sessionId
+    ) {
+
+        return service.getSession(
+                sessionId
+        );
     }
 }

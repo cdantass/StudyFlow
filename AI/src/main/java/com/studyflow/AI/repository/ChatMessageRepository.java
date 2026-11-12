@@ -9,4 +9,8 @@ public interface ChatMessageRepository
         extends JpaRepository<ChatMessage, Long> {
 
     List<ChatMessage> findAllBySessionId(Long sessionId);
+
+    List<ChatMessage> findAllBySessionIdOrderByIdAsc(Long sessionId);
+
+    List<ChatMessage> findTop10BySessionIdOrderByIdDesc(Long sessionId);
 }

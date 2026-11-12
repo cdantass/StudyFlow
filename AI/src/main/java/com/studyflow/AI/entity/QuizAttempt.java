@@ -28,5 +28,8 @@ public class QuizAttempt {
 
     private Boolean correct;
 
+    @Column(columnDefinition = "TEXT")
+    private String explanation;
+
     private LocalDateTime answeredAt;
 }

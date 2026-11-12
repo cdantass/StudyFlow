@@ -4,6 +4,7 @@ import com.studyflow.AI.entity.MaterialChunk;
 import com.studyflow.AI.entity.QuizQuestion;
 import com.studyflow.AI.ia.ContextLimiter;
 import com.studyflow.AI.ia.OllamaService;
+import com.studyflow.AI.service.SubjectOwnershipService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -20,23 +21,44 @@ public class QuizExplanationService {
 
     private final OllamaService ollamaService;
 
-    public String explain(QuizQuestion question) {
+    private final SubjectOwnershipService ownershipService;
+
+    public String explain(
+            QuizQuestion question
+    ) {
+
+        ownershipService.validateOwner(
+                question.getSession()
+                        .getSubject()
+                        .getId()
+        );
 
         List<MaterialChunk> chunks =
                 semanticSearchService.searchBySubject(
-                        question.getSession().getSubject().getId(),
+                        question.getSession()
+                                .getSubject()
+                                .getId(),
                         question.getQuestion()
                 );
 
-        String context = ContextLimiter.truncate(
-                chunks.stream()
-                        .map(MaterialChunk::getContent)
-                        .collect(Collectors.joining("\n\n")),
-                MAX_CONTEXT_CHARS
-        );
+        String context =
+                ContextLimiter.truncate(
+                        chunks.stream()
+                                .map(
+                                        MaterialChunk::getContent
+                                )
+                                .collect(
+                                        Collectors.joining(
+                                                "\n\n"
+                                        )
+                                ),
+                        MAX_CONTEXT_CHARS
+                );
 
         String prompt = """
-                Você é um tutor. Responda em português.
+                Você é um tutor especializado.
+
+                Responda em português.
 
                 Utilizando apenas o contexto abaixo,
                 explique por que a alternativa correta é %s) %s.
@@ -48,22 +70,37 @@ public class QuizExplanationService {
                 CONTEXTO:
 
                 %s
-                """.formatted(
-                question.getCorrectAnswer(),
-                correctText(question),
-                question.getQuestion(),
-                context
-        );
+                """
+                .formatted(
+                        question.getCorrectAnswer(),
+                        correctText(question),
+                        question.getQuestion(),
+                        context
+                );
 
-        return ollamaService.generate(prompt);
+        return ollamaService.generate(
+                prompt
+        );
     }
 
-    private String correctText(QuizQuestion question) {
-        return switch (String.valueOf(question.getCorrectAnswer()).toUpperCase()) {
+    private String correctText(
+            QuizQuestion question
+    ) {
+
+        return switch (
+                String.valueOf(
+                        question.getCorrectAnswer()
+                ).toUpperCase()
+                ) {
+
             case "A" -> question.getOptionA();
+
             case "B" -> question.getOptionB();
+
             case "C" -> question.getOptionC();
+
             case "D" -> question.getOptionD();
+
             default -> "";
         };
     }

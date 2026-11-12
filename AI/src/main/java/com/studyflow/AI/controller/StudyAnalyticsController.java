@@ -12,45 +12,35 @@ import java.util.List;
 @RequestMapping("/subjects/{subjectId}/analytics")
 public class StudyAnalyticsController {
 
-    private final StudyAnalyticsService analyticsService;
+    private final StudyAnalyticsService service;
 
     @GetMapping
-    public List<TopicPerformanceResponse> getAnalytics(
+    public List<TopicPerformanceResponse> analyze(
             @PathVariable Long subjectId
     ) {
 
-        return analyticsService.analyze(
+        return service.analyze(
                 subjectId
         );
     }
 
     @GetMapping("/weaknesses")
-    public List<TopicPerformanceResponse> getWeaknesses(
+    public List<TopicPerformanceResponse> weaknesses(
             @PathVariable Long subjectId
     ) {
 
-        return analyticsService.analyze(
-                        subjectId
-                )
-                .stream()
-                .filter(
-                        topic -> topic.accuracy() < 60
-                )
-                .toList();
+        return service.getWeaknesses(
+                subjectId
+        );
     }
 
     @GetMapping("/strengths")
-    public List<TopicPerformanceResponse> getStrengths(
+    public List<TopicPerformanceResponse> strengths(
             @PathVariable Long subjectId
     ) {
 
-        return analyticsService.analyze(
-                        subjectId
-                )
-                .stream()
-                .filter(
-                        topic -> topic.accuracy() >= 80
-                )
-                .toList();
+        return service.getStrengths(
+                subjectId
+        );
     }
 }

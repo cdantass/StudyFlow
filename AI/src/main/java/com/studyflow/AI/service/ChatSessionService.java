@@ -3,9 +3,8 @@ package com.studyflow.AI.service;
 import com.studyflow.AI.dto.chat.CreateChatSessionResponse;
 import com.studyflow.AI.entity.ChatSession;
 import com.studyflow.AI.entity.Subject;
-import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.ChatSessionRepository;
-import com.studyflow.AI.repository.SubjectRepository;
+import com.studyflow.AI.service.SubjectOwnershipService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,8 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ChatSessionService {
 
-    private final SubjectRepository subjectRepository;
     private final ChatSessionRepository chatSessionRepository;
+
+    private final SubjectOwnershipService ownershipService;
 
     @Transactional
     public CreateChatSessionResponse create(
@@ -23,17 +23,18 @@ public class ChatSessionService {
     ) {
 
         Subject subject =
-                subjectRepository.findById(subjectId)
-                        .orElseThrow(
-                                () -> new NotFoundException(
-                                        "Subject not found"
-                                )
-                        );
+                ownershipService.validateOwner(
+                        subjectId
+                );
 
         ChatSession session =
-                new ChatSession(subject);
+                new ChatSession(
+                        subject
+                );
 
-        chatSessionRepository.save(session);
+        chatSessionRepository.save(
+                session
+        );
 
         return new CreateChatSessionResponse(
                 session.getId(),

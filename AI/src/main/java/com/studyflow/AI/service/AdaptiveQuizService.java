@@ -1,4 +1,3 @@
-
 package com.studyflow.AI.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -18,10 +17,9 @@ import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.MaterialChunkRepository;
 import com.studyflow.AI.repository.QuizQuestionRepository;
 import com.studyflow.AI.repository.QuizSessionRepository;
-import com.studyflow.AI.repository.SubjectRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -40,19 +38,18 @@ public class AdaptiveQuizService {
     private static final Set<String> VALID_ANSWERS = Set.of("A", "B", "C", "D");
 
     private final StudyAnalyticsService analyticsService;
-    private final SubjectRepository subjectRepository;
     private final MaterialChunkRepository chunkRepository;
     private final QuizSessionRepository sessionRepository;
     private final QuizQuestionRepository questionRepository;
     private final OllamaService ollamaService;
+    private final SubjectOwnershipService ownershipService;
+    private final TransactionTemplate transactionTemplate;
 
-    @Transactional
     public QuizSessionResponse generateAdaptiveQuiz(
             Long subjectId,
             GenerateAdaptiveQuizRequest request
     ) {
-        Subject subject = subjectRepository.findById(subjectId)
-                .orElseThrow(() -> new NotFoundException("Subject not found"));
+        Subject subject = ownershipService.validateOwner(subjectId);
 
         int quantity = request.quantity() == null
                 ? DEFAULT_QUANTITY
@@ -63,16 +60,19 @@ public class AdaptiveQuizService {
                 ? "MEDIUM"
                 : request.difficulty().trim().toUpperCase();
 
-        String weakTopics = analyticsService.analyze(subjectId)
-                .stream()
-                .limit(3)
-                .map(TopicPerformanceResponse::topic)
-                .collect(Collectors.joining(", "));
+        String weakTopics =
+                analyticsService
+                        .getWeaknesses(subjectId)
+                        .stream()
+                        .limit(3)
+                        .map(TopicPerformanceResponse::topic)
+                        .collect(Collectors.joining(", "));
 
-        List<String> chunks = chunkRepository.findAllBySubjectId(subjectId)
-                .stream()
-                .map(MaterialChunk::getContent)
-                .toList();
+        List<String> chunks =
+                chunkRepository.findAllBySubjectId(subject.getId())
+                        .stream()
+                        .map(MaterialChunk::getContent)
+                        .toList();
 
         if (chunks.isEmpty()) {
             throw new IllegalArgumentException(
@@ -131,19 +131,7 @@ public class AdaptiveQuizService {
             throw new AiResponseException("A IA não retornou questões válidas");
         }
 
-        QuizSession session = new QuizSession();
-        session.setSubject(subject);
-        session.setDifficulty(difficulty);
-        session.setTotalQuestions(questions.size());
-        session.setCreatedAt(LocalDateTime.now());
-
-        sessionRepository.save(session);
-
-        for (QuizQuestion question : questions) {
-            question.setSession(session);
-        }
-
-        questionRepository.saveAll(questions);
+        QuizSession session = saveQuiz(subject, difficulty, questions);
 
         List<QuizQuestionResponse> questionResponses = questions.stream()
                 .sorted(java.util.Comparator.comparing(
@@ -169,8 +157,11 @@ public class AdaptiveQuizService {
     }
 
     public QuizSessionResponse getSession(Long sessionId) {
-        QuizSession session = sessionRepository.findById(sessionId)
-                .orElseThrow(() -> new NotFoundException("Quiz session not found"));
+        QuizSession session =
+                sessionRepository.findById(sessionId)
+                        .orElseThrow(() -> new NotFoundException("Quiz session not found"));
+
+        ownershipService.validateOwner(session.getSubject().getId());
 
         List<QuizQuestionResponse> questions =
                 questionRepository.findAllBySessionId(sessionId)
@@ -233,5 +224,39 @@ public class AdaptiveQuizService {
 
     private boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    // Sessão + questões numa única transação. Antes havia @Transactional num método protected
+    // chamado internamente (sem efeito). Fica fora da chamada ao Ollama de propósito,
+    // para não segurar conexão do banco por minutos.
+    private QuizSession saveQuiz(
+            Subject subject,
+            String difficulty,
+            List<QuizQuestion> questions
+    ) {
+        return transactionTemplate.execute(status ->
+                persistQuiz(subject, difficulty, questions));
+    }
+
+    private QuizSession persistQuiz(
+            Subject subject,
+            String difficulty,
+            List<QuizQuestion> questions
+    ) {
+
+        QuizSession session = new QuizSession();
+
+        session.setSubject(subject);
+        session.setDifficulty(difficulty);
+        session.setTotalQuestions(questions.size());
+        session.setCreatedAt(LocalDateTime.now());
+
+        sessionRepository.save(session);
+
+        questions.forEach(question -> question.setSession(session));
+
+        questionRepository.saveAll(questions);
+
+        return session;
     }
 }

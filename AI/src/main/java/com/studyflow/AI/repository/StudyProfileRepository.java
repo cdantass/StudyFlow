@@ -8,7 +8,5 @@ import java.util.Optional;
 public interface StudyProfileRepository
         extends JpaRepository<StudyProfile, Long> {
 
-    Optional<StudyProfile>
-    findByUserId(Long userId);
+    Optional<StudyProfile> findByUserIdAndSubjectId(Long userId, Long subjectId);
 }
-

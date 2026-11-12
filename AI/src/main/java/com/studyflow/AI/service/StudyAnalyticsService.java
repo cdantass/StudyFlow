@@ -2,7 +2,9 @@ package com.studyflow.AI.service;
 
 import com.studyflow.AI.dto.analytics.TopicPerformanceResponse;
 import com.studyflow.AI.entity.QuizAttempt;
+import com.studyflow.AI.entity.Subject;
 import com.studyflow.AI.repository.QuizAttemptRepository;
+import com.studyflow.AI.service.SubjectOwnershipService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -17,13 +19,21 @@ public class StudyAnalyticsService {
 
     private final QuizAttemptRepository repository;
 
-    public List<TopicPerformanceResponse>
-    analyze(Long subjectId) {
+    private final SubjectOwnershipService ownershipService;
+
+    public List<TopicPerformanceResponse> analyze(
+            Long subjectId
+    ) {
+
+        Subject subject =
+                ownershipService.validateOwner(
+                        subjectId
+                );
 
         List<QuizAttempt> attempts =
                 repository
                         .findAllByQuestionSessionSubjectId(
-                                subjectId
+                                subject.getId()
                         );
 
         Map<String, List<QuizAttempt>> grouped =
@@ -41,7 +51,8 @@ public class StudyAnalyticsService {
                 .map(entry -> {
 
                     int total =
-                            entry.getValue().size();
+                            entry.getValue()
+                                    .size();
 
                     int correct =
                             (int)
@@ -68,6 +79,30 @@ public class StudyAnalyticsService {
                         Comparator.comparingDouble(
                                 TopicPerformanceResponse::accuracy
                         )
+                )
+                .toList();
+    }
+
+    public List<TopicPerformanceResponse> getWeaknesses(
+            Long subjectId
+    ) {
+
+        return analyze(subjectId)
+                .stream()
+                .filter(
+                        topic -> topic.accuracy() < 60
+                )
+                .toList();
+    }
+
+    public List<TopicPerformanceResponse> getStrengths(
+            Long subjectId
+    ) {
+
+        return analyze(subjectId)
+                .stream()
+                .filter(
+                        topic -> topic.accuracy() >= 80
                 )
                 .toList();
     }

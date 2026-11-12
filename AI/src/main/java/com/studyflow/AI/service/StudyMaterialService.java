@@ -5,116 +5,137 @@ import com.studyflow.AI.entity.StudyMaterial;
 import com.studyflow.AI.entity.Subject;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.StudyMaterialRepository;
-import com.studyflow.AI.repository.SubjectRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class StudyMaterialService {
 
     private final StudyMaterialRepository repository;
-    private final SubjectRepository subjectRepository;
+
+    private final SubjectOwnershipService ownershipService;
+
     private final FileStorageService fileStorageService;
+
     private final PdfTextExtractorService pdfTextExtractorService;
+
     private final MaterialChunkService materialChunkService;
 
-    @Transactional
+    private final PdfValidatorService pdfValidatorService;
+
+    /**
+     * Sem @Transactional de propósito: a indexação chama o Ollama uma vez por chunk e pode levar
+     * minutos; uma transação aberta nesse tempo prende uma conexão do pool. Em vez disso há
+     * compensação manual: se algo falhar depois de salvar, remove o registro e o arquivo.
+     */
     public MaterialResponse register(
-            Long userId,
             Long subjectId,
             MultipartFile file
     ) {
 
-        Subject subject = findSubject(userId, subjectId);
+        Subject subject = ownershipService.validateOwner(subjectId);
 
-        if (file.isEmpty()) {
-            throw new IllegalArgumentException("File cannot be empty");
+        pdfValidatorService.validate(file);
+
+        // Valida o tipo ANTES de gravar em disco.
+        if (!"application/pdf".equalsIgnoreCase(file.getContentType())) {
+            throw new IllegalArgumentException("Only PDF files are allowed");
         }
 
         String filePath = fileStorageService.save(file);
 
-        String extractedText = "";
+        StudyMaterial material = null;
 
-        if ("application/pdf".equalsIgnoreCase(file.getContentType())) {
-            try {
-                extractedText = pdfTextExtractorService.extractText(filePath);
-            } catch (RuntimeException exception) {
-                fileStorageService.delete(filePath);
-                throw exception;
-            }
+        try {
+
+            String extractedText = pdfTextExtractorService.extractText(filePath);
 
             if (extractedText == null || extractedText.isBlank()) {
-                fileStorageService.delete(filePath);
                 throw new IllegalArgumentException(
-                        "The PDF contains no extractable text. Scanned PDFs are not supported yet."
+                        "The PDF contains no extractable text"
                 );
             }
+
+            material = repository.save(
+                    new StudyMaterial(
+                            subject,
+                            file.getOriginalFilename(),
+                            filePath,
+                            file.getContentType(),
+                            extractedText
+                    )
+            );
+
+            materialChunkService.createChunks(material);
+
+            return new MaterialResponse(material);
+
+        } catch (RuntimeException exception) {
+
+            if (material != null && material.getId() != null) {
+                try {
+                    repository.deleteById(material.getId());
+                } catch (RuntimeException cleanup) {
+                    exception.addSuppressed(cleanup);
+                }
+            }
+
+            fileStorageService.delete(filePath);
+
+            throw exception;
         }
-
-        StudyMaterial studyMaterial = new StudyMaterial(
-                subject,
-                file.getOriginalFilename(),
-                filePath,
-                file.getContentType(),
-                extractedText
-        );
-
-        repository.save(studyMaterial);
-        materialChunkService.createChunks(studyMaterial);
-
-        return new MaterialResponse(studyMaterial);
     }
 
     public MaterialResponse findById(
-            Long userId,
             Long subjectId,
             Long materialId
     ) {
-        findSubject(userId, subjectId);
 
-        return new MaterialResponse(findMaterial(materialId, subjectId));
+        Subject subject = ownershipService.validateOwner(subjectId);
+
+        return new MaterialResponse(
+                findMaterial(materialId, subject.getId())
+        );
     }
 
-    public List<MaterialResponse> findAll(Long userId, Long subjectId) {
+    public List<MaterialResponse> findAll(Long subjectId) {
 
-        findSubject(userId, subjectId);
+        Subject subject = ownershipService.validateOwner(subjectId);
 
-        return repository.findAllBySubjectId(subjectId)
+        return repository
+                .findAllBySubjectId(subject.getId())
                 .stream()
                 .map(MaterialResponse::new)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Transactional
     public void delete(
-            Long userId,
             Long subjectId,
             Long materialId
     ) {
-        findSubject(userId, subjectId);
 
-        StudyMaterial studyMaterial = findMaterial(materialId, subjectId);
+        Subject subject = ownershipService.validateOwner(subjectId);
 
-        String filePath = studyMaterial.getFilePath();
+        StudyMaterial material = findMaterial(materialId, subject.getId());
 
-        repository.delete(studyMaterial);
+        String filePath = material.getFilePath();
+
+        repository.delete(material);
 
         fileStorageService.delete(filePath);
     }
 
-    private Subject findSubject(Long userId, Long subjectId) {
-        return subjectRepository
-                .findByIdAndUserId(subjectId, userId)
-                .orElseThrow(() -> new NotFoundException("Subject not found"));
-    }
+    private StudyMaterial findMaterial(
+            Long materialId,
+            Long subjectId
+    ) {
 
-    private StudyMaterial findMaterial(Long materialId, Long subjectId) {
         return repository
                 .findByIdAndSubjectId(materialId, subjectId)
                 .orElseThrow(() -> new NotFoundException("Material not found"));

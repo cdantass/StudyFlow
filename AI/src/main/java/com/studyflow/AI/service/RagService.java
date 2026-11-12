@@ -3,8 +3,12 @@ package com.studyflow.AI.service;
 import com.studyflow.AI.dto.chat.MaterialAnswerResponse;
 import com.studyflow.AI.dto.chat.MaterialQuestionRequest;
 import com.studyflow.AI.entity.MaterialChunk;
+import com.studyflow.AI.entity.StudyMaterial;
 import com.studyflow.AI.ia.ContextLimiter;
 import com.studyflow.AI.ia.OllamaService;
+import com.studyflow.AI.infra.exception.NotFoundException;
+import com.studyflow.AI.repository.StudyMaterialRepository;
+import com.studyflow.AI.service.SubjectOwnershipService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -21,29 +25,59 @@ public class RagService {
 
     private final OllamaService ollamaService;
 
+    private final StudyMaterialRepository materialRepository;
+
+    private final SubjectOwnershipService ownershipService;
+
     public MaterialAnswerResponse ask(
             Long materialId,
             MaterialQuestionRequest request
     ) {
 
+        StudyMaterial material =
+                materialRepository.findById(materialId)
+                        .orElseThrow(
+                                () -> new NotFoundException(
+                                        "Material not found"
+                                )
+                        );
+
+        ownershipService.validateOwner(
+                material.getSubject()
+                        .getId()
+        );
+
         List<MaterialChunk> chunks =
-                semanticSearchService.search(materialId, request.question());
+                semanticSearchService.search(
+                        materialId,
+                        request.question()
+                );
 
         if (chunks.isEmpty()) {
-            return new MaterialAnswerResponse(
-                    "Este material ainda não possui conteúdo indexado para responder."
+
+            throw new NotFoundException(
+                    "This material does not contain indexed content"
             );
         }
 
-        String context = ContextLimiter.truncate(
-                chunks.stream()
-                        .map(MaterialChunk::getContent)
-                        .collect(Collectors.joining("\n\n")),
-                MAX_CONTEXT_CHARS
-        );
+        String context =
+                ContextLimiter.truncate(
+                        chunks.stream()
+                                .map(
+                                        MaterialChunk::getContent
+                                )
+                                .collect(
+                                        Collectors.joining(
+                                                "\n\n"
+                                        )
+                                ),
+                        MAX_CONTEXT_CHARS
+                );
 
         String prompt = """
-                Você é um tutor especializado. Responda em português.
+                Você é um tutor especializado.
+
+                Responda em português.
 
                 Utilize APENAS o contexto abaixo.
 
@@ -56,9 +90,21 @@ public class RagService {
                 %s
 
                 Caso a resposta não esteja no contexto,
-                informe que ela não foi encontrada no material.
-                """.formatted(context, request.question());
+                informe claramente que ela não foi encontrada
+                no material enviado.
+                """
+                .formatted(
+                        context,
+                        request.question()
+                );
 
-        return new MaterialAnswerResponse(ollamaService.generate(prompt));
+        String answer =
+                ollamaService.generate(
+                        prompt
+                );
+
+        return new MaterialAnswerResponse(
+                answer
+        );
     }
 }
