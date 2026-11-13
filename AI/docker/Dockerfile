@@ -7,8 +7,9 @@ COPY pom.xml .
 RUN mvn -q -B dependency:go-offline
 
 COPY src ./src
-# Os testes rodam no CI; aqui só empacota
-RUN mvn -q -B package -DskipTests
+# maven.test.skip também NÃO compila os testes (-DskipTests ainda compila).
+# Rode os testes no CI ou localmente com ./mvnw test.
+RUN mvn -q -B package -Dmaven.test.skip=true
 
 # ---------- runtime ----------
 FROM eclipse-temurin:21-jre

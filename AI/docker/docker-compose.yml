@@ -1,3 +1,5 @@
+# Arquivo em AI/docker/. Rode a partir desta pasta:
+#   docker compose up -d --build
 name: studyflow
 
 services:
@@ -7,7 +9,7 @@ services:
     environment:
       POSTGRES_DB: studyflow
       POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
     volumes:
       - db-data:/var/lib/postgresql/data
     networks: [internal]
@@ -20,6 +22,9 @@ services:
   ollama:
     image: ollama/ollama:latest
     restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m          # mantém o modelo na memória entre chamadas
+      OLLAMA_MAX_LOADED_MODELS: "2"   # chat usa embedding + geração
     volumes:
       - ollama-data:/root/.ollama
     networks: [internal]
@@ -38,6 +43,7 @@ services:
       retries: 10
 
   # Baixa os modelos uma vez e termina. Pode demorar (vários GB).
+  # Acompanhe: docker compose logs -f ollama-pull
   ollama-pull:
     image: ollama/ollama:latest
     depends_on:
@@ -45,12 +51,14 @@ services:
         condition: service_healthy
     environment:
       OLLAMA_HOST: http://ollama:11434
-    entrypoint: ["/bin/sh", "-c", "ollama pull ${OLLAMA_MODEL} && ollama pull ${OLLAMA_EMBEDDING_MODEL}"]
+    entrypoint: ["/bin/sh", "-c", "ollama pull ${OLLAMA_EMBEDDING_MODEL} && ollama pull ${OLLAMA_MODEL}"]
     networks: [internal]
     restart: "no"
 
   backend:
-    build: ./AI
+    build:
+      context: ..                  # AI/ (onde ficam pom.xml e src)
+      dockerfile: docker/Dockerfile
     restart: unless-stopped
     depends_on:
       db:
@@ -62,27 +70,11 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/studyflow
       SPRING_DATASOURCE_USERNAME: ${DB_USER}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
-      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
-      SPRING_JPA_OPEN_IN_VIEW: "false"
-      SPRING_FLYWAY_ENABLED: "true"
-      SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE: 20MB
-      SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: 20MB
-      JWT_SECRET: ${JWT_SECRET}
-      JWT_EXPIRATION_MINUTES: "60"
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET no .env}
       APP_CORS_ALLOWED_ORIGINS: ${PUBLIC_ORIGIN}
       OLLAMA_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL}
       OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL}
-      OLLAMA_NUM_CTX: "8192"
-      OLLAMA_CONNECT_TIMEOUT_SECONDS: "5"
-      OLLAMA_READ_TIMEOUT_SECONDS: "300"
-      # Produção: sem Swagger e sem detalhes de erro
-      SPRINGDOC_API_DOCS_ENABLED: "false"
-      SPRINGDOC_SWAGGER_UI_ENABLED: "false"
-      SERVER_ERROR_INCLUDE_MESSAGE: never
-      SERVER_ERROR_INCLUDE_STACKTRACE: never
-      SERVER_ERROR_INCLUDE_BINDING_ERRORS: never
-      SERVER_FORWARD_HEADERS_STRATEGY: native
     volumes:
       - uploads-data:/app/uploads
     networks: [internal]
@@ -94,7 +86,9 @@ services:
       start_period: 40s
 
   web:
-    build: ./frontend
+    build:
+      context: ../../frontend      # onde ficam package.json e src do frontend
+      dockerfile: docker/Dockerfile
     restart: unless-stopped
     depends_on:
       backend:

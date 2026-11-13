@@ -1,8 +1,0 @@
-target
-.git
-.idea
-*.iml
-uploads
-.env
-**/application.properties
-!**/application_example.properties
