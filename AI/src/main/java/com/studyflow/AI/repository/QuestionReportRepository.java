@@ -2,6 +2,8 @@ package com.studyflow.AI.repository;
 
 import com.studyflow.AI.entity.QuestionReport;
 import com.studyflow.AI.entity.enums.ReportStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Collection;
@@ -16,4 +18,6 @@ public interface QuestionReportRepository extends JpaRepository<QuestionReport, 
     );
 
     List<QuestionReport> findByUserIdOrderByCreatedAtDesc(Long userId);
+
+    Page<QuestionReport> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 }

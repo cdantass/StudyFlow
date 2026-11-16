@@ -6,6 +6,8 @@ import com.studyflow.AI.entity.enums.QuestionDifficulty;
 import com.studyflow.AI.repository.projection.AnswerHistoryRow;
 import com.studyflow.AI.repository.projection.PoolRow;
 
+import org.springframework.stereotype.Component;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
@@ -17,6 +19,7 @@ import java.util.stream.Collectors;
  *
  * Classe pura: não utiliza Spring, banco de dados ou entidades JPA.
  */
+@Component
 public final class QuestionSelector {
 
     private static final Duration OLD_QUESTION_AGE =

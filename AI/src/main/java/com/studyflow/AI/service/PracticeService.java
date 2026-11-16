@@ -129,6 +129,21 @@ public class PracticeService {
 
         List<Topic> topics = findAndValidateTopics(request.topicIds());
 
+        attemptRepository.findFirstByUserIdAndStatusIn(
+                user.getId(),
+                EnumSet.of(AttemptStatus.IN_PROGRESS, AttemptStatus.PAUSED)
+        ).ifPresent(active -> {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "ACTIVE_ATTEMPT_EXISTS",
+                    "Finish or abandon the current attempt before starting a new one",
+                    Map.of(
+                            "attemptId", active.getId(),
+                            "status", active.getStatus().name()
+                    )
+            );
+        });
+
         Set<Long> topicIds = topics.stream()
                 .map(Topic::getId)
                 .collect(Collectors.toSet());

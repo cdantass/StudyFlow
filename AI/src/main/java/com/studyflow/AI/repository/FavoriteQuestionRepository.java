@@ -1,6 +1,9 @@
 package com.studyflow.AI.repository;
 
 import com.studyflow.AI.entity.FavoriteQuestion;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -27,4 +30,7 @@ public interface FavoriteQuestionRepository extends JpaRepository<FavoriteQuesti
             @Param("userId") Long userId,
             @Param("questionIds") Collection<Long> questionIds
     );
+
+    @EntityGraph(attributePaths = "question")
+    Page<FavoriteQuestion> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 }

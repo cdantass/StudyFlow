@@ -15,6 +15,16 @@ public interface AttemptQuestionRepository extends JpaRepository<AttemptQuestion
 
     Optional<AttemptQuestion> findByAttemptIdAndPosition(Long attemptId, Integer position);
 
+    /** Todas as questões da tentativa, em ordem, já com a questão carregada (sem alternativas). */
+    @Query("""
+            select aq
+            from AttemptQuestion aq
+                join fetch aq.question
+            where aq.attempt.id = :attemptId
+            order by aq.position asc
+            """)
+    List<AttemptQuestion> findWithQuestionByAttemptId(@Param("attemptId") Long attemptId);
+
     @Query("""
             select aq
             from AttemptQuestion aq
@@ -37,4 +47,6 @@ public interface AttemptQuestionRepository extends JpaRepository<AttemptQuestion
             Long questionId,
             AttemptStatus status
     );
+
+    boolean existsByAttemptIdAndQuestionId(Long attemptId, Long questionId);
 }

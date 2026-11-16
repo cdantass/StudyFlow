@@ -28,6 +28,8 @@ import com.studyflow.AI.repository.TopicRepository;
 import com.studyflow.AI.repository.projection.PoolRow;
 import com.studyflow.AI.security.CurrentUserService;
 
+import org.springframework.http.HttpStatus;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,10 +38,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -71,6 +75,9 @@ class PracticeServiceTest {
 
     @Mock
     private FavoriteQuestionRepository favoriteQuestionRepository;
+
+    @Spy
+    private QuestionSelector questionSelector = new QuestionSelector();
 
     @InjectMocks
     private PracticeService practiceService;
@@ -284,6 +291,37 @@ class PracticeServiceTest {
                     assertThat(question.getTopicIdSnapshot())
                             .isEqualTo(10L);
                 });
+    }
+
+    @Test
+    @DisplayName("Não deve criar tentativa quando o aluno já tem uma ativa")
+    void shouldNotCreateAttemptWhenStudentAlreadyHasActiveAttempt() {
+
+        Attempt active = new Attempt();
+        active.setId(99L);
+        active.setStatus(AttemptStatus.PAUSED);
+
+        when(attemptRepository.findFirstByUserIdAndStatusIn(
+                eq(1L),
+                anyCollection()
+        )).thenReturn(Optional.of(active));
+
+        CreateAttemptRequest request = request(
+                DifficultyChoice.MEDIUM,
+                5
+        );
+
+        assertThatThrownBy(() ->
+                practiceService.createAttempt(request)
+        )
+                .isInstanceOfSatisfying(BusinessException.class, exception -> {
+                    assertThat(exception.getCode()).isEqualTo("ACTIVE_ATTEMPT_EXISTS");
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(exception.getDetails()).containsEntry("attemptId", 99L);
+                });
+
+        verify(questionRepository, never()).findApprovedPoolRows(any(), anyCollection());
+        verify(attemptRepository, never()).save(any());
     }
 
     private CreateAttemptRequest request(
