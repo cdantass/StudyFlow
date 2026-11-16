@@ -4,11 +4,10 @@ import com.studyflow.AI.dto.summary.SummaryResponse;
 import com.studyflow.AI.entity.StudyMaterial;
 import com.studyflow.AI.entity.Summary;
 import com.studyflow.AI.ia.ContextLimiter;
-import com.studyflow.AI.ia.OllamaService;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.StudyMaterialRepository;
 import com.studyflow.AI.repository.SummaryRepository;
-import com.studyflow.AI.service.SubjectOwnershipService;
+import io.micrometer.observation.annotation.Observed;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -29,6 +28,10 @@ public class SummaryService {
 
     private final SubjectOwnershipService ownershipService;
 
+    @Observed(
+            name = "studyflow.summary.generate",
+            contextualName = "generate-summary"
+    )
     public SummaryResponse generate(
             Long materialId
     ) {

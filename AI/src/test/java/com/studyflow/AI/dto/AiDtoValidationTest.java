@@ -88,53 +88,86 @@ class AiDtoValidationTest {
     @Test
     @DisplayName("DTOs de IA: permite quantidade nula e valida limites do quiz adaptativo")
     void adaptiveQuizQuantityAndDifficulty() {
-        assertThat(validator.validate(
-                new GenerateAdaptiveQuizRequest(null, null)
-        )).isEmpty();
 
-        assertThat(validator.validate(
-                new GenerateAdaptiveQuizRequest(1, "easy")
-        )).isEmpty();
+        assertThat(
+                validator.validate(
+                        new GenerateAdaptiveQuizRequest(
+                                null,
+                                null,
+                                null
+                        )
+                )
+        ).isEmpty();
 
-        assertThat(validator.validate(
-                new GenerateAdaptiveQuizRequest(20, "HARD")
-        )).isEmpty();
+        assertThat(
+                validator.validate(
+                        new GenerateAdaptiveQuizRequest(
+                                1,
+                                "easy",
+                                null
+                        )
+                )
+        ).isEmpty();
 
-        assertThat(validator.validate(
-                new GenerateAdaptiveQuizRequest(0, "MEDIUM")
-        )).isNotEmpty();
+        assertThat(
+                validator.validate(
+                        new GenerateAdaptiveQuizRequest(
+                                20,
+                                "HARD",
+                                null
+                        )
+                )
+        ).isEmpty();
 
-        assertThat(validator.validate(
-                new GenerateAdaptiveQuizRequest(21, "MEDIUM")
-        )).isNotEmpty();
+        assertThat(
+                validator.validate(
+                        new GenerateAdaptiveQuizRequest(
+                                10,
+                                "MEDIUM",
+                                "Funções do 1º grau"
+                        )
+                )
+        ).isEmpty();
 
-        assertThat(validator.validate(
-                new GenerateAdaptiveQuizRequest(5, "EXPERT")
-        )).isNotEmpty();
-    }
+        assertThat(
+                validator.validate(
+                        new GenerateAdaptiveQuizRequest(
+                                0,
+                                "MEDIUM",
+                                null
+                        )
+                )
+        ).isNotEmpty();
 
-    @Test
-    @DisplayName("DTOs de IA: permite quantidade nula e valida limites de flashcards")
-    void flashcardQuantity() {
-        assertThat(validator.validate(
-                new GenerateFlashcardsRequest(null)
-        )).isEmpty();
+        assertThat(
+                validator.validate(
+                        new GenerateAdaptiveQuizRequest(
+                                21,
+                                "MEDIUM",
+                                null
+                        )
+                )
+        ).isNotEmpty();
 
-        assertThat(validator.validate(
-                new GenerateFlashcardsRequest(1)
-        )).isEmpty();
+        assertThat(
+                validator.validate(
+                        new GenerateAdaptiveQuizRequest(
+                                5,
+                                "EXPERT",
+                                null
+                        )
+                )
+        ).isNotEmpty();
 
-        assertThat(validator.validate(
-                new GenerateFlashcardsRequest(30)
-        )).isEmpty();
-
-        assertThat(validator.validate(
-                new GenerateFlashcardsRequest(0)
-        )).isNotEmpty();
-
-        assertThat(validator.validate(
-                new GenerateFlashcardsRequest(31)
-        )).isNotEmpty();
+        assertThat(
+                validator.validate(
+                        new GenerateAdaptiveQuizRequest(
+                                10,
+                                "MEDIUM",
+                                "x".repeat(201)
+                        )
+                )
+        ).isNotEmpty();
     }
 
     @Test

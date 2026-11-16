@@ -13,6 +13,8 @@ import com.studyflow.AI.repository.QuizQuestionRepository;
 import com.studyflow.AI.repository.QuizSessionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import io.micrometer.observation.annotation.Observed;
+
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -32,6 +34,10 @@ public class QuizService {
 
     private final SubjectOwnershipService ownershipService;
 
+    @Observed(
+            name = "studyflow.quiz.answer",
+            contextualName = "answer-question"
+    )
     public QuizAnswerResponse submitAnswer(
             Long questionId,
             SubmitAnswerRequest request
@@ -89,7 +95,13 @@ public class QuizService {
         );
     }
 
-    public QuizResultResponse getResult(Long sessionId) {
+    @Observed(
+            name = "studyflow.quiz.result",
+            contextualName = "quiz-result"
+    )
+    public QuizResultResponse getResult(
+            Long sessionId
+    ) {
 
         QuizSession session =
                 sessionRepository.findById(sessionId)

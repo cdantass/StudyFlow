@@ -6,8 +6,9 @@ import com.studyflow.AI.dto.subject.UpdateSubject;
 import com.studyflow.AI.entity.Subject;
 import com.studyflow.AI.entity.User;
 import com.studyflow.AI.infra.exception.NotFoundException;
+import com.studyflow.AI.infra.exception.UnauthorizedException;
 import com.studyflow.AI.repository.SubjectRepository;
-import com.studyflow.AI.repository.UserRepository;
+import com.studyflow.AI.security.CurrentUserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,7 +36,7 @@ class SubjectServiceTest {
     private SubjectRepository subjectRepository;
 
     @Mock
-    private UserRepository userRepository;
+    private CurrentUserService currentUserService;
 
     @InjectMocks
     private SubjectService subjectService;
@@ -44,14 +46,13 @@ class SubjectServiceTest {
     @BeforeEach
     void setUp() {
         user = new User(1L, "Ana", "ana@email.com", "123456", true);
+        lenient().when(currentUserService.getCurrentUser()).thenReturn(user);
     }
 
     @Test
-    @DisplayName("register: cria a disciplina associada ao usuário")
+    @DisplayName("register: cria a disciplina associada ao usuário autenticado")
     void register_createsSubjectForUser() {
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
-
-        SubjectResponse response = subjectService.register(1L, new RegisterSubject("Matemática"));
+        SubjectResponse response = subjectService.register(new RegisterSubject("Matemática"));
 
         ArgumentCaptor<Subject> captor = ArgumentCaptor.forClass(Subject.class);
         verify(subjectRepository).save(captor.capture());
@@ -63,13 +64,13 @@ class SubjectServiceTest {
     }
 
     @Test
-    @DisplayName("register: lança NotFoundException quando o usuário não existe")
-    void register_userNotFound() {
-        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+    @DisplayName("register: propaga UnauthorizedException quando não há usuário autenticado")
+    void register_unauthenticated() {
+        when(currentUserService.getCurrentUser())
+                .thenThrow(new UnauthorizedException("Authentication required"));
 
-        assertThatThrownBy(() -> subjectService.register(99L, new RegisterSubject("Física")))
-                .isInstanceOf(NotFoundException.class)
-                .hasMessage("User not found");
+        assertThatThrownBy(() -> subjectService.register(new RegisterSubject("Física")))
+                .isInstanceOf(UnauthorizedException.class);
 
         verify(subjectRepository, never()).save(any());
     }
@@ -80,7 +81,7 @@ class SubjectServiceTest {
         Subject subject = new Subject(10L, user, "História");
         when(subjectRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.of(subject));
 
-        SubjectResponse response = subjectService.findById(1L, 10L);
+        SubjectResponse response = subjectService.findById(10L);
 
         assertThat(response.id()).isEqualTo(10L);
         assertThat(response.title()).isEqualTo("História");
@@ -92,7 +93,7 @@ class SubjectServiceTest {
     void findById_notFound() {
         when(subjectRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> subjectService.findById(1L, 10L))
+        assertThatThrownBy(() -> subjectService.findById(10L))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Subject not found");
     }
@@ -100,36 +101,22 @@ class SubjectServiceTest {
     @Test
     @DisplayName("findAll: lista as disciplinas do usuário")
     void findAll_returnsSubjects() {
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
         when(subjectRepository.findAllByUserId(1L)).thenReturn(List.of(
                 new Subject(10L, user, "Matemática"),
                 new Subject(11L, user, "Física")
         ));
 
-        List<SubjectResponse> result = subjectService.findAll(1L);
+        List<SubjectResponse> result = subjectService.findAll();
 
         assertThat(result).extracting(SubjectResponse::title).containsExactly("Matemática", "Física");
     }
 
     @Test
-    @DisplayName("findAll: lança NotFoundException quando o usuário não existe")
-    void findAll_userNotFound() {
-        when(userRepository.findById(99L)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> subjectService.findAll(99L))
-                .isInstanceOf(NotFoundException.class)
-                .hasMessage("User not found");
-
-        verify(subjectRepository, never()).findAllByUserId(any());
-    }
-
-    @Test
     @DisplayName("findAll: retorna lista vazia quando o usuário não tem disciplinas")
     void findAll_empty() {
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
         when(subjectRepository.findAllByUserId(1L)).thenReturn(List.of());
 
-        assertThat(subjectService.findAll(1L)).isEmpty();
+        assertThat(subjectService.findAll()).isEmpty();
     }
 
     @Test
@@ -138,7 +125,7 @@ class SubjectServiceTest {
         Subject subject = new Subject(10L, user, "Antigo");
         when(subjectRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.of(subject));
 
-        SubjectResponse response = subjectService.update(1L, 10L, new UpdateSubject("Novo"));
+        SubjectResponse response = subjectService.update(10L, new UpdateSubject("Novo"));
 
         assertThat(subject.getTitle()).isEqualTo("Novo");
         assertThat(response.title()).isEqualTo("Novo");
@@ -149,7 +136,7 @@ class SubjectServiceTest {
     void update_notFound() {
         when(subjectRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> subjectService.update(1L, 10L, new UpdateSubject("Novo")))
+        assertThatThrownBy(() -> subjectService.update(10L, new UpdateSubject("Novo")))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Subject not found");
     }
@@ -160,7 +147,7 @@ class SubjectServiceTest {
         Subject subject = new Subject(10L, user, "Química");
         when(subjectRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.of(subject));
 
-        subjectService.delete(1L, 10L);
+        subjectService.delete(10L);
 
         verify(subjectRepository).delete(subject);
     }
@@ -170,7 +157,7 @@ class SubjectServiceTest {
     void delete_notFound() {
         when(subjectRepository.findByIdAndUserId(10L, 1L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> subjectService.delete(1L, 10L))
+        assertThatThrownBy(() -> subjectService.delete(10L))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Subject not found");
 

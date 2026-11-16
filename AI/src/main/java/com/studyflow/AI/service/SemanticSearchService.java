@@ -2,6 +2,7 @@ package com.studyflow.AI.service;
 
 import com.studyflow.AI.entity.MaterialChunk;
 import com.studyflow.AI.repository.MaterialChunkRepository;
+import io.micrometer.observation.annotation.Observed;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -21,16 +22,28 @@ public class SemanticSearchService {
     private record Scored(MaterialChunk chunk, double score) {
     }
 
-    /** Busca dentro de UM material. */
-    public List<MaterialChunk> search(Long materialId, String question) {
+    @Observed(
+            name = "studyflow.semantic.search",
+            contextualName = "semantic-search"
+    )
+    public List<MaterialChunk> search(
+            Long materialId,
+            String question
+    ) {
         return rank(
                 repository.findAllByMaterialIdOrderByChunkIndex(materialId),
                 question
         );
     }
 
-    /** Busca em TODOS os materiais de uma disciplina. */
-    public List<MaterialChunk> searchBySubject(Long subjectId, String question) {
+    @Observed(
+            name = "studyflow.semantic.search.subject",
+            contextualName = "semantic-search-subject"
+    )
+    public List<MaterialChunk> searchBySubject(
+            Long subjectId,
+            String question
+    ) {
         return rank(
                 repository.findAllBySubjectId(subjectId),
                 question

@@ -35,4 +35,4 @@ build/
 ### StudyFlow ###
 src/main/resources/application.properties
 uploads/
-.env
+docker/.env

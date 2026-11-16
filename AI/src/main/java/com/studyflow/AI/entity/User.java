@@ -1,6 +1,7 @@
 package com.studyflow.AI.entity;
 
 import com.studyflow.AI.dto.users.RegisterRequest;
+import com.studyflow.AI.entity.enums.UserRole;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -8,7 +9,6 @@ import lombok.*;
 @Getter
 @Setter
 @Table(name = "users")
-@AllArgsConstructor
 @NoArgsConstructor
 @EqualsAndHashCode(of = "id")
 public class User {
@@ -26,10 +26,25 @@ public class User {
 
     private Boolean active = true;
 
-    public User(RegisterRequest dto){
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private UserRole role = UserRole.STUDENT;
+
+    // Mantido com 5 argumentos para não quebrar o código e os testes existentes.
+    public User(Long id, String name, String email, String password, Boolean active) {
+        this.id = id;
+        this.name = name;
+        this.email = email;
+        this.password = password;
+        this.active = active;
+        this.role = UserRole.STUDENT;
+    }
+
+    public User(RegisterRequest dto) {
         this.name = dto.name();
         this.email = dto.email();
         this.password = dto.password();
         this.active = true;
+        this.role = UserRole.STUDENT;
     }
 }

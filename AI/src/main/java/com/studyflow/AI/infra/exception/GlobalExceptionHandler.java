@@ -15,6 +15,7 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.security.access.AccessDeniedException;
 
@@ -28,6 +29,19 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFoundException(NotFoundException exception) {
         return build(HttpStatus.NOT_FOUND, "Not Found", exception.getMessage());
+    }
+
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<ErrorResponse> handleBusiness(BusinessException exception) {
+        HttpStatus status = exception.getStatus();
+        return ResponseEntity.status(status).body(new ErrorResponse(
+                LocalDateTime.now(),
+                status.value(),
+                status.getReasonPhrase(),
+                exception.getMessage(),
+                exception.getCode(),
+                exception.getDetails()
+        ));
     }
 
     @ExceptionHandler(UnauthorizedException.class)
@@ -107,7 +121,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(RestClientException.class)
     public ResponseEntity<ErrorResponse> handleAiUnavailable(RestClientException exception) {
         log.error("Ollama unavailable", exception);
-        return build(HttpStatus.SERVICE_UNAVAILABLE, "AI Unavailable", "The AI service is unavailable or timed out");
+
+        if (exception instanceof HttpClientErrorException.NotFound) {
+            return build(HttpStatus.SERVICE_UNAVAILABLE, "AI Unavailable",
+                    "Modelo não encontrado no Ollama. Baixe-o com: ollama pull <modelo>");
+        }
+
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "AI Unavailable",
+                "A IA está indisponível ou demorou demais. Tente novamente.");
     }
 
     @ExceptionHandler(AiResponseException.class)

@@ -37,6 +37,9 @@ public class QuizQuestion {
     @Column(name = "option_d", columnDefinition = "TEXT")
     private String optionD;
 
+    @Column(name = "option_e", columnDefinition = "TEXT")
+    private String optionE;
+
     @Column(name = "correct_answer")
     private String correctAnswer;
 }

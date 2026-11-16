@@ -1,6 +1,7 @@
-package com.studyflow.AI.ia;
+package com.studyflow.AI.service;
 
 import com.studyflow.AI.infra.exception.AiResponseException;
+import io.micrometer.observation.annotation.Observed;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -25,7 +26,13 @@ public class OllamaService {
         this.numCtx = numCtx;
     }
 
-    public String generate(String prompt) {
+    @Observed(
+            name = "studyflow.ollama.generate",
+            contextualName = "ollama-generation"
+    )
+    public String generate(
+            String prompt
+    ) {
 
         Map<String, Object> request = Map.of(
                 "model", model,
@@ -49,7 +56,13 @@ public class OllamaService {
         return text.toString();
     }
 
-    public String generateSummary(String text) {
+    @Observed(
+            name = "studyflow.ollama.summary",
+            contextualName = "ollama-summary"
+    )
+    public String generateSummary(
+            String text
+    ) {
 
         String prompt = """
                 Faça um resumo objetivo do texto abaixo:

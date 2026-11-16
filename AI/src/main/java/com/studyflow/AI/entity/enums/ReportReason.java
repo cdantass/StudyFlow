@@ -1,0 +1,12 @@
+package com.studyflow.AI.entity.enums;
+
+public enum ReportReason {
+    INCORRECT_ANSWER_KEY,
+    INCORRECT_SOLUTION,
+    INCOMPLETE_STATEMENT,
+    UNREADABLE_IMAGE,
+    DUPLICATE_ALTERNATIVES,
+    WRONG_CLASSIFICATION,
+    WRONG_DIFFICULTY,
+    OTHER
+}

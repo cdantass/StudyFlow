@@ -4,13 +4,14 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.studyflow.AI.dto.quiz.FollowUpQuestionResponse;
 import com.studyflow.AI.entity.QuizQuestion;
 import com.studyflow.AI.ia.AiJson;
-import com.studyflow.AI.ia.OllamaService;
 import com.studyflow.AI.infra.exception.AiResponseException;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.QuizQuestionRepository;
+import io.micrometer.observation.annotation.Observed;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -19,7 +20,9 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class FollowUpQuestionService {
 
-    private static final Set<String> VALID_ANSWERS = Set.of("A", "B", "C", "D");
+    private static final String[] OPTION_KEYS = {
+            "optionA", "optionB", "optionC", "optionD", "optionE"
+    };
 
     private final QuizQuestionRepository repository;
 
@@ -27,7 +30,13 @@ public class FollowUpQuestionService {
 
     private final SubjectOwnershipService ownershipService;
 
-    public FollowUpQuestionResponse generate(Long questionId) {
+    @Observed(
+            name = "studyflow.quiz.followup",
+            contextualName = "follow-up-question"
+    )
+    public FollowUpQuestionResponse generate(
+            Long questionId
+    ) {
 
         QuizQuestion originalQuestion =
                 repository.findById(questionId)
@@ -38,6 +47,8 @@ public class FollowUpQuestionService {
         );
 
         String prompt = """
+                Você é um elaborador de questões no estilo do ENEM.
+
                 O aluno errou uma questão sobre:
 
                 %s
@@ -46,8 +57,9 @@ public class FollowUpQuestionService {
 
                 %s
 
-                Gere UMA NOVA questão,
-                do mesmo nível e assunto.
+                Gere UMA NOVA questão, do mesmo nível e assunto, com texto-base ou situação
+                contextualizada, exatamente 5 alternativas (A a E) diferentes entre si,
+                uma única correta e distratores plausíveis.
 
                 Retorne APENAS JSON:
 
@@ -58,6 +70,7 @@ public class FollowUpQuestionService {
                   "optionB":"...",
                   "optionC":"...",
                   "optionD":"...",
+                  "optionE":"...",
                   "correctAnswer":"A"
                 }
                 """
@@ -78,8 +91,6 @@ public class FollowUpQuestionService {
                 generated.get("correctAnswer").trim().toUpperCase(Locale.ROOT);
 
         // Não é gravada: o frontend corrige localmente e informa que "não conta no desempenho".
-        // Antes ela era salva na mesma sessão do quiz, sem resposta, e deixava
-        // total_questions inconsistente com as perguntas da sessão.
         String topic =
                 generated.get("topic") == null || generated.get("topic").isBlank()
                         ? originalQuestion.getTopic()
@@ -92,26 +103,24 @@ public class FollowUpQuestionService {
                 generated.get("optionB").trim(),
                 generated.get("optionC").trim(),
                 generated.get("optionD").trim(),
+                generated.get("optionE").trim(),
                 correctAnswer
         );
     }
 
     private void validateGeneratedQuestion(Map<String, String> generated) {
 
-        for (String key : new String[]{
-                "question",
-                "optionA",
-                "optionB",
-                "optionC",
-                "optionD",
-                "correctAnswer"
-        }) {
+        requireFilled(generated, "question");
+        requireFilled(generated, "correctAnswer");
 
-            String value = generated.get(key);
+        Set<String> distinct = new HashSet<>();
 
-            if (value == null || value.isBlank()) {
+        for (String key : OPTION_KEYS) {
+            requireFilled(generated, key);
+
+            if (!distinct.add(generated.get(key).trim().toLowerCase(Locale.ROOT))) {
                 throw new AiResponseException(
-                        "A IA retornou uma questão incompleta (faltou: " + key + ")"
+                        "A IA retornou alternativas repetidas"
                 );
             }
         }
@@ -119,9 +128,19 @@ public class FollowUpQuestionService {
         String correctAnswer =
                 generated.get("correctAnswer").trim().toUpperCase(Locale.ROOT);
 
-        if (!VALID_ANSWERS.contains(correctAnswer)) {
+        if (!AdaptiveQuizService.VALID_ANSWERS.contains(correctAnswer)) {
             throw new AiResponseException(
                     "A IA retornou uma alternativa correta inválida"
+            );
+        }
+    }
+
+    private void requireFilled(Map<String, String> generated, String key) {
+        String value = generated.get(key);
+
+        if (value == null || value.isBlank()) {
+            throw new AiResponseException(
+                    "A IA retornou uma questão incompleta (faltou: " + key + ")"
             );
         }
     }

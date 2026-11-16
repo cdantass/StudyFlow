@@ -4,6 +4,6 @@ target
 *.iml
 uploads
 docker
-.env
+docker/.env
 .env.*
 **/application-local.properties

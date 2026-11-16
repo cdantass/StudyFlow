@@ -1,6 +1,7 @@
 package com.studyflow.AI.service;
 
 import com.studyflow.AI.infra.exception.AiResponseException;
+import io.micrometer.observation.annotation.Observed;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -25,7 +26,13 @@ public class EmbeddingService {
     }
 
     @SuppressWarnings("unchecked")
-    public List<Double> generateEmbedding(String text) {
+    @Observed(
+            name = "studyflow.ollama.embedding",
+            contextualName = "ollama-embedding"
+    )
+    public List<Double> generateEmbedding(
+            String text
+    ) {
 
         Map<String, Object> request = Map.of(
                 "model", embeddingModel,

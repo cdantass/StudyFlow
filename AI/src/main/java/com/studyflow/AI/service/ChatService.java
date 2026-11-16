@@ -6,13 +6,12 @@ import com.studyflow.AI.dto.chat.SendMessageRequest;
 import com.studyflow.AI.entity.ChatSession;
 import com.studyflow.AI.entity.MaterialChunk;
 import com.studyflow.AI.ia.ContextLimiter;
-import com.studyflow.AI.ia.OllamaService;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.ChatMessageRepository;
 import com.studyflow.AI.repository.ChatSessionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-
+import io.micrometer.observation.annotation.Observed;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -30,6 +29,10 @@ public class ChatService {
     private final OllamaService ollamaService;
     private final SemanticSearchService semanticSearchService;
 
+    @Observed(
+            name = "studyflow.chat.message",
+            contextualName = "chat-message"
+    )
     public ChatMessageResponse sendMessage(
             Long sessionId,
             SendMessageRequest dto

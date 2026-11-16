@@ -6,7 +6,6 @@ import com.studyflow.AI.dto.chat.ChatMessageResponse;
 import com.studyflow.AI.dto.chat.SendMessageRequest;
 import com.studyflow.AI.entity.MaterialChunk;
 import com.studyflow.AI.entity.Subject;
-import com.studyflow.AI.ia.OllamaService;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.ChatMessageRepository;
 import com.studyflow.AI.repository.ChatSessionRepository;

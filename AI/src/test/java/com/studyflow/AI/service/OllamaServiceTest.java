@@ -1,6 +1,7 @@
 package com.studyflow.AI.ia;
 
 import com.studyflow.AI.infra.exception.AiResponseException;
+import com.studyflow.AI.service.OllamaService;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

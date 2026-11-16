@@ -5,6 +5,7 @@ import com.studyflow.AI.entity.StudyMaterial;
 import com.studyflow.AI.entity.Subject;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.StudyMaterialRepository;
+import io.micrometer.observation.annotation.Observed;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +34,10 @@ public class StudyMaterialService {
      * minutos; uma transação aberta nesse tempo prende uma conexão do pool. Em vez disso há
      * compensação manual: se algo falhar depois de salvar, remove o registro e o arquivo.
      */
+    @Observed(
+            name = "studyflow.material.upload",
+            contextualName = "upload-material"
+    )
     public MaterialResponse register(
             Long subjectId,
             MultipartFile file
@@ -91,6 +96,10 @@ public class StudyMaterialService {
         }
     }
 
+    @Observed(
+            name = "studyflow.material.find",
+            contextualName = "find-material"
+    )
     public MaterialResponse findById(
             Long subjectId,
             Long materialId

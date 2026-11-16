@@ -5,10 +5,9 @@ import com.studyflow.AI.dto.chat.MaterialQuestionRequest;
 import com.studyflow.AI.entity.MaterialChunk;
 import com.studyflow.AI.entity.StudyMaterial;
 import com.studyflow.AI.ia.ContextLimiter;
-import com.studyflow.AI.ia.OllamaService;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.StudyMaterialRepository;
-import com.studyflow.AI.service.SubjectOwnershipService;
+import io.micrometer.observation.annotation.Observed;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -29,6 +28,10 @@ public class RagService {
 
     private final SubjectOwnershipService ownershipService;
 
+    @Observed(
+            name = "studyflow.rag.ask",
+            contextualName = "rag-search"
+    )
     public MaterialAnswerResponse ask(
             Long materialId,
             MaterialQuestionRequest request

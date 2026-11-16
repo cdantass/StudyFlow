@@ -15,18 +15,72 @@ public class CorsConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource(
-            @Value("${app.cors.allowed-origins:http://localhost:5173}") String origins
+            @Value(
+                    "${app.cors.allowed-origins:http://localhost:5173}"
+            )
+            String origins
     ) {
-        CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(
-                Arrays.stream(origins.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList()
-        );
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
-        config.setMaxAge(3600L);
 
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", config);
+        List<String> allowedOrigins =
+                Arrays.stream(
+                                origins.split(",")
+                        )
+                        .map(String::trim)
+                        .filter(
+                                origin ->
+                                        !origin.isBlank()
+                        )
+                        .toList();
+
+        CorsConfiguration config =
+                new CorsConfiguration();
+
+        config.setAllowedOrigins(
+                allowedOrigins
+        );
+
+        config.setAllowedMethods(
+                List.of(
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "PATCH",
+                        "DELETE",
+                        "OPTIONS"
+                )
+        );
+
+        config.setAllowedHeaders(
+                List.of(
+                        "Authorization",
+                        "Content-Type",
+                        "Accept",
+                        "Origin"
+                )
+        );
+
+        config.setExposedHeaders(
+                List.of(
+                        "Location"
+                )
+        );
+
+        config.setAllowCredentials(
+                false
+        );
+
+        config.setMaxAge(
+                3600L
+        );
+
+        UrlBasedCorsConfigurationSource source =
+                new UrlBasedCorsConfigurationSource();
+
+        source.registerCorsConfiguration(
+                "/**",
+                config
+        );
+
         return source;
     }
 }

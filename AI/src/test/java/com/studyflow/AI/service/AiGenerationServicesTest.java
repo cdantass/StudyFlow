@@ -1,22 +1,18 @@
-
 package com.studyflow.AI.service;
 
 import com.studyflow.AI.dto.flashcard.GenerateFlashcardsRequest;
 import com.studyflow.AI.dto.quiz.FollowUpQuestionResponse;
 import com.studyflow.AI.dto.quiz.GenerateAdaptiveQuizRequest;
 import com.studyflow.AI.dto.quiz.QuizQuestionResponse;
-import com.studyflow.AI.entity.MaterialChunk;
+import com.studyflow.AI.entity.Flashcard;
 import com.studyflow.AI.entity.QuizQuestion;
 import com.studyflow.AI.entity.QuizSession;
 import com.studyflow.AI.entity.Subject;
-import com.studyflow.AI.ia.OllamaService;
 import com.studyflow.AI.infra.exception.AiResponseException;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.FlashcardRepository;
-import com.studyflow.AI.repository.MaterialChunkRepository;
 import com.studyflow.AI.repository.QuizQuestionRepository;
 import com.studyflow.AI.repository.QuizSessionRepository;
-import com.studyflow.AI.repository.SubjectRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,6 +20,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Optional;
@@ -31,6 +29,9 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -42,15 +43,13 @@ class AiGenerationServicesTest {
     private FlashcardRepository flashcardRepository;
 
     @Mock
-    private SubjectRepository subjectRepository;
-
-    @Mock
-    private MaterialChunkRepository materialChunkRepository;
+    private GenerationContextService contextService;
 
     @Mock
     private OllamaService ollamaService;
 
-    private FlashcardService flashcardService;
+    @Mock
+    private SubjectOwnershipService ownershipService;
 
     @Mock
     private StudyAnalyticsService analyticsService;
@@ -61,13 +60,12 @@ class AiGenerationServicesTest {
     @Mock
     private QuizQuestionRepository quizQuestionRepository;
 
+    @Mock
+    private TransactionTemplate transactionTemplate;
+
+    private FlashcardService flashcardService;
+
     private AdaptiveQuizService adaptiveQuizService;
-
-    @Mock
-    private QuizQuestionRepository followUpRepository;
-
-    @Mock
-    private OllamaService followUpOllamaService;
 
     private FollowUpQuestionService followUpQuestionService;
 
@@ -75,36 +73,44 @@ class AiGenerationServicesTest {
     void initializeServices() {
         flashcardService = new FlashcardService(
                 flashcardRepository,
-                subjectRepository,
-                materialChunkRepository,
-                ollamaService
+                contextService,
+                ollamaService,
+                ownershipService
         );
 
         adaptiveQuizService = new AdaptiveQuizService(
                 analyticsService,
-                subjectRepository,
-                materialChunkRepository,
+                contextService,
                 quizSessionRepository,
                 quizQuestionRepository,
-                ollamaService
+                ollamaService,
+                ownershipService,
+                transactionTemplate
         );
 
         followUpQuestionService = new FollowUpQuestionService(
-                followUpRepository,
-                followUpOllamaService
+                quizQuestionRepository,
+                ollamaService,
+                ownershipService
         );
+
+        lenient().when(ownershipService.validateOwner(8L)).thenReturn(subject());
+
+        // Executa o callback da transação diretamente.
+        lenient().when(transactionTemplate.execute(any()))
+                .thenAnswer(invocation -> {
+                    TransactionCallback<?> callback = invocation.getArgument(0);
+                    return callback.doInTransaction(null);
+                });
     }
+
+    // ---------------------------------------------------------------- flashcards
 
     @Test
     @DisplayName("FlashcardService: filtra itens inválidos e aceita resposta com texto extra")
     void flashcardsAcceptDirtyResponseAndFilterInvalidItems() {
-        Subject subject = subject();
-
-        when(subjectRepository.findById(8L))
-                .thenReturn(Optional.of(subject));
-
-        when(materialChunkRepository.findAllBySubjectId(8L))
-                .thenReturn(List.of(chunk("Conteúdo de teste")));
+        when(contextService.resolve(eq(8L), isNull(), any(Integer.class)))
+                .thenReturn(Optional.of("Conteúdo de teste"));
 
         when(ollamaService.generate(any()))
                 .thenReturn("Aqui está o resultado:\n```json\n"
@@ -115,8 +121,7 @@ class AiGenerationServicesTest {
 
         when(flashcardRepository.saveAll(any()))
                 .thenAnswer(invocation -> {
-                    List<com.studyflow.AI.entity.Flashcard> cards =
-                            invocation.getArgument(0);
+                    List<Flashcard> cards = invocation.getArgument(0);
 
                     for (int i = 0; i < cards.size(); i++) {
                         cards.get(i).setId((long) i + 1);
@@ -127,7 +132,7 @@ class AiGenerationServicesTest {
 
         var result = flashcardService.generate(
                 8L,
-                new GenerateFlashcardsRequest(10)
+                new GenerateFlashcardsRequest(10, null)
         );
 
         assertThat(result).hasSize(2);
@@ -140,20 +145,14 @@ class AiGenerationServicesTest {
     @Test
     @DisplayName("FlashcardService: lança AiResponseException quando nenhum flashcard é válido")
     void flashcardsRejectWhenNoValidItems() {
-        when(subjectRepository.findById(8L))
-                .thenReturn(Optional.of(subject()));
-
-        when(materialChunkRepository.findAllBySubjectId(8L))
-                .thenReturn(List.of(chunk("Conteúdo")));
+        when(contextService.resolve(eq(8L), isNull(), any(Integer.class)))
+                .thenReturn(Optional.of("Conteúdo"));
 
         when(ollamaService.generate(any()))
                 .thenReturn("[{\"question\":\"\",\"answer\":\"resposta\"}]");
 
         assertThatThrownBy(() ->
-                flashcardService.generate(
-                        8L,
-                        new GenerateFlashcardsRequest(4)
-                )
+                flashcardService.generate(8L, new GenerateFlashcardsRequest(4, null))
         )
                 .isInstanceOf(AiResponseException.class)
                 .hasMessage("A IA não retornou flashcards válidos");
@@ -162,47 +161,67 @@ class AiGenerationServicesTest {
     }
 
     @Test
+    @DisplayName("FlashcardService: sem material e sem tema lança IllegalArgumentException")
+    void flashcardsRequireMaterialOrTopic() {
+        when(contextService.resolve(eq(8L), isNull(), any(Integer.class)))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() ->
+                flashcardService.generate(8L, new GenerateFlashcardsRequest(4, "  "))
+        ).isInstanceOf(IllegalArgumentException.class);
+
+        verify(ollamaService, never()).generate(any());
+    }
+
+    @Test
+    @DisplayName("FlashcardService: com tema e sem material usa o conhecimento do modelo")
+    void flashcardsByTopicWithoutMaterial() {
+        when(contextService.resolve(eq(8L), eq("Cinemática"), any(Integer.class)))
+                .thenReturn(Optional.empty());
+
+        when(ollamaService.generate(any()))
+                .thenReturn("[{\"question\":\"O que é MRU?\",\"answer\":\"Velocidade constante.\"}]");
+
+        when(flashcardRepository.saveAll(any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var result = flashcardService.generate(
+                8L,
+                new GenerateFlashcardsRequest(1, "  Cinemática ")
+        );
+
+        assertThat(result).hasSize(1);
+
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(ollamaService).generate(prompt.capture());
+
+        assertThat(prompt.getValue())
+                .contains("Cinemática")
+                .contains("conhecimento")
+                .doesNotContain("CONTEÚDO:");
+    }
+
+    // ------------------------------------------------------------------- quiz
+
+    @Test
     @DisplayName("AdaptiveQuizService: aceita JSON com texto extra e descarta questões inválidas")
     void adaptiveQuizAcceptsDirtyResponseAndFiltersInvalidQuestions() {
-        Subject subject = subject();
+        stubQuizPersistence();
 
-        when(subjectRepository.findById(8L))
-                .thenReturn(Optional.of(subject));
-
-        when(analyticsService.analyze(8L))
-                .thenReturn(List.of());
-
-        when(materialChunkRepository.findAllBySubjectId(8L))
-                .thenReturn(List.of(chunk("Conteúdo de teste")));
+        when(contextService.resolve(eq(8L), isNull(), any(Integer.class)))
+                .thenReturn(Optional.of("Conteúdo de teste"));
 
         when(ollamaService.generate(any()))
                 .thenReturn("Questões geradas:\n```json\n["
-                        + questionJson("Questão válida", "B") + ","
+                        + questionJson("Questão válida", "E") + ","
                         + questionJson("Questão com alternativa inválida", "AX") + ","
+                        + questionJson("Questão com alternativa F", "F") + ","
                         + "{\"question\":\"incompleta\",\"correctAnswer\":\"A\"}]"
                         + "\n```\nFim.");
 
-        when(quizSessionRepository.save(any(QuizSession.class)))
-                .thenAnswer(invocation -> {
-                    QuizSession session = invocation.getArgument(0);
-                    session.setId(44L);
-                    return session;
-                });
-
-        when(quizQuestionRepository.saveAll(any()))
-                .thenAnswer(invocation -> {
-                    List<QuizQuestion> questions = invocation.getArgument(0);
-
-                    for (int i = 0; i < questions.size(); i++) {
-                        questions.get(i).setId((long) i + 100);
-                    }
-
-                    return questions;
-                });
-
         var response = adaptiveQuizService.generateAdaptiveQuiz(
                 8L,
-                new GenerateAdaptiveQuizRequest(5, "medium")
+                new GenerateAdaptiveQuizRequest(5, "medium", null)
         );
 
         assertThat(response.sessionId()).isEqualTo(44L);
@@ -210,15 +229,103 @@ class AiGenerationServicesTest {
         assertThat(response.difficulty()).isEqualTo("MEDIUM");
         assertThat(response.questions()).hasSize(1);
         assertThat(response.questions().getFirst().id()).isEqualTo(100L);
-        assertThat(response.questions().getFirst().question())
-                .isEqualTo("Questão válida");
+        assertThat(response.questions().getFirst().question()).isEqualTo("Questão válida");
+        assertThat(response.questions().getFirst().optionE()).isEqualTo("E1");
 
-        ArgumentCaptor<String> prompt =
-                ArgumentCaptor.forClass(String.class);
-
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
         verify(ollamaService).generate(prompt.capture());
 
-        assertThat(prompt.getValue()).contains("nível MEDIUM");
+        assertThat(prompt.getValue())
+                .contains("nível MEDIUM")
+                .contains("ENEM")
+                .contains("optionE")
+                .contains("CONTEXTO:");
+    }
+
+    @Test
+    @DisplayName("AdaptiveQuizService: descarta questão com alternativas repetidas ou sem a E")
+    void adaptiveQuizRejectsDuplicateOrMissingOptions() {
+        when(contextService.resolve(eq(8L), isNull(), any(Integer.class)))
+                .thenReturn(Optional.of("Conteúdo"));
+
+        String duplicated = "{\"topic\":\"Java\",\"question\":\"Q\","
+                + "\"optionA\":\"Mesma\",\"optionB\":\" mesma \","
+                + "\"optionC\":\"C1\",\"optionD\":\"D1\",\"optionE\":\"E1\","
+                + "\"correctAnswer\":\"A\"}";
+
+        String withoutE = "{\"topic\":\"Java\",\"question\":\"Q\","
+                + "\"optionA\":\"A1\",\"optionB\":\"B1\","
+                + "\"optionC\":\"C1\",\"optionD\":\"D1\","
+                + "\"correctAnswer\":\"A\"}";
+
+        when(ollamaService.generate(any()))
+                .thenReturn("[" + duplicated + "," + withoutE + "]");
+
+        assertThatThrownBy(() ->
+                adaptiveQuizService.generateAdaptiveQuiz(
+                        8L,
+                        new GenerateAdaptiveQuizRequest(3, null, null)
+                )
+        )
+                .isInstanceOf(AiResponseException.class)
+                .hasMessage("A IA não retornou questões válidas");
+
+        verify(quizSessionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("AdaptiveQuizService: gera por tema sem material usando o conhecimento do modelo")
+    void adaptiveQuizByTopicWithoutMaterial() {
+        stubQuizPersistence();
+
+        when(contextService.resolve(eq(8L), eq("Funções do 1º grau"), any(Integer.class)))
+                .thenReturn(Optional.empty());
+
+        when(ollamaService.generate(any()))
+                .thenReturn("[" + questionJsonWithoutTopic("Q1", "C") + "]");
+
+        var response = adaptiveQuizService.generateAdaptiveQuiz(
+                8L,
+                new GenerateAdaptiveQuizRequest(1, "EASY", "  Funções do 1º grau ")
+        );
+
+        assertThat(response.totalQuestions()).isEqualTo(1);
+
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(ollamaService).generate(prompt.capture());
+
+        assertThat(prompt.getValue())
+                .contains("Funções do 1º grau")
+                .contains("conhecimento")
+                .doesNotContain("CONTEXTO:");
+
+        // Com tema explícito, os pontos fracos não são consultados.
+        verify(analyticsService, never()).getWeaknesses(any());
+
+        // Sem "topic" no JSON da IA, usa o tema pedido (e não "Geral").
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<QuizQuestion>> saved =
+                (ArgumentCaptor<List<QuizQuestion>>) (ArgumentCaptor<?>) ArgumentCaptor.forClass(List.class);
+        verify(quizQuestionRepository).saveAll(saved.capture());
+        assertThat(saved.getValue().getFirst().getTopic()).isEqualTo("Funções do 1º grau");
+    }
+
+    @Test
+    @DisplayName("AdaptiveQuizService: sem material e sem tema lança IllegalArgumentException")
+    void adaptiveQuizRequiresMaterialOrTopic() {
+        when(contextService.resolve(eq(8L), isNull(), any(Integer.class)))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() ->
+                adaptiveQuizService.generateAdaptiveQuiz(
+                        8L,
+                        new GenerateAdaptiveQuizRequest(3, null, "")
+                )
+        ).isInstanceOf(IllegalArgumentException.class);
+
+        verify(ollamaService, never()).generate(any());
+
+
     }
 
     @Test
@@ -226,6 +333,7 @@ class AiGenerationServicesTest {
     void retrievesQuizSession() {
         QuizSession session = new QuizSession();
         session.setId(44L);
+        session.setSubject(subject());
         session.setTotalQuestions(2);
         session.setDifficulty("MEDIUM");
 
@@ -251,6 +359,11 @@ class AiGenerationServicesTest {
         assertThat(response.questions())
                 .extracting(QuizQuestionResponse::question)
                 .containsExactly("Questão 1", "Questão 2");
+
+        // Questões antigas (4 alternativas) continuam válidas, com optionE nula.
+        assertThat(response.questions())
+                .extracting(QuizQuestionResponse::optionE)
+                .containsOnlyNulls();
     }
 
     @Test
@@ -266,45 +379,20 @@ class AiGenerationServicesTest {
                 .hasMessage("Quiz session not found");
     }
 
-    @Test
-    @DisplayName("AdaptiveQuizService: lança AiResponseException quando nenhuma questão é válida")
-    void adaptiveQuizRejectsWhenNoValidQuestions() {
-        when(subjectRepository.findById(8L))
-                .thenReturn(Optional.of(subject()));
-
-        when(analyticsService.analyze(8L))
-                .thenReturn(List.of());
-
-        when(materialChunkRepository.findAllBySubjectId(8L))
-                .thenReturn(List.of(chunk("Conteúdo")));
-
-        when(ollamaService.generate(any()))
-                .thenReturn("[{\"question\":\"sem alternativas\",\"correctAnswer\":\"Z\"}]");
-
-        assertThatThrownBy(() ->
-                adaptiveQuizService.generateAdaptiveQuiz(
-                        8L,
-                        new GenerateAdaptiveQuizRequest(3, null)
-                )
-        )
-                .isInstanceOf(AiResponseException.class)
-                .hasMessage("A IA não retornou questões válidas");
-
-        verify(quizSessionRepository, never()).save(any());
-    }
+    // --------------------------------------------------------------- follow-up
 
     @Test
-    @DisplayName("FollowUpQuestionService: interpreta resposta com texto extra")
+    @DisplayName("FollowUpQuestionService: interpreta resposta com texto extra e 5 alternativas")
     void followUpAcceptsDirtyResponse() {
-        when(followUpRepository.findById(21L))
+        when(quizQuestionRepository.findById(21L))
                 .thenReturn(Optional.of(originalQuestion()));
 
-        when(followUpOllamaService.generate(any()))
+        when(ollamaService.generate(any()))
                 .thenReturn("Segue a questão:\n{"
                         + "\"topic\":\" Redes \",\"question\":\" Nova questão? \","
                         + "\"optionA\":\" A1 \",\"optionB\":\" B1 \","
-                        + "\"optionC\":\" C1 \",\"optionD\":\" D1 \","
-                        + "\"correctAnswer\":\" c \"} fim");
+                        + "\"optionC\":\" C1 \",\"optionD\":\" D1 \",\"optionE\":\" E1 \","
+                        + "\"correctAnswer\":\" e \"} fim");
 
         FollowUpQuestionResponse response =
                 followUpQuestionService.generate(21L);
@@ -312,21 +400,18 @@ class AiGenerationServicesTest {
         assertThat(response.topic()).isEqualTo("Redes");
         assertThat(response.question()).isEqualTo("Nova questão?");
         assertThat(response.optionA()).isEqualTo("A1");
-        assertThat(response.correctAnswer()).isEqualTo("C");
+        assertThat(response.optionE()).isEqualTo("E1");
+        assertThat(response.correctAnswer()).isEqualTo("E");
     }
 
     @Test
-    @DisplayName("FollowUpQuestionService: rejeita alternativa correta fora de A a D")
+    @DisplayName("FollowUpQuestionService: rejeita alternativa correta fora de A a E")
     void followUpRejectsInvalidCorrectAnswer() {
-        when(followUpRepository.findById(21L))
+        when(quizQuestionRepository.findById(21L))
                 .thenReturn(Optional.of(originalQuestion()));
 
-        when(followUpOllamaService.generate(any()))
-                .thenReturn("{"
-                        + "\"topic\":\"Redes\",\"question\":\"Q?\","
-                        + "\"optionA\":\"A\",\"optionB\":\"B\","
-                        + "\"optionC\":\"C\",\"optionD\":\"D\","
-                        + "\"correctAnswer\":\"AX\"}");
+        when(ollamaService.generate(any()))
+                .thenReturn(fullFollowUp("F"));
 
         assertThatThrownBy(() ->
                 followUpQuestionService.generate(21L)
@@ -336,19 +421,61 @@ class AiGenerationServicesTest {
     }
 
     @Test
-    @DisplayName("FollowUpQuestionService: rejeita questão incompleta")
-    void followUpRejectsIncompleteQuestion() {
-        when(followUpRepository.findById(21L))
+    @DisplayName("FollowUpQuestionService: rejeita alternativas repetidas")
+    void followUpRejectsDuplicateOptions() {
+        when(quizQuestionRepository.findById(21L))
                 .thenReturn(Optional.of(originalQuestion()));
 
-        when(followUpOllamaService.generate(any()))
-                .thenReturn("{\"question\":\"Q?\"}");
+        when(ollamaService.generate(any()))
+                .thenReturn("{\"topic\":\"Redes\",\"question\":\"Q?\","
+                        + "\"optionA\":\"X\",\"optionB\":\"x\",\"optionC\":\"C\","
+                        + "\"optionD\":\"D\",\"optionE\":\"E\",\"correctAnswer\":\"A\"}");
 
         assertThatThrownBy(() ->
                 followUpQuestionService.generate(21L)
         )
                 .isInstanceOf(AiResponseException.class)
-                .hasMessageContaining("A IA retornou uma questão incompleta");
+                .hasMessage("A IA retornou alternativas repetidas");
+    }
+
+    @Test
+    @DisplayName("FollowUpQuestionService: rejeita questão incompleta (sem a alternativa E)")
+    void followUpRejectsIncompleteQuestion() {
+        when(quizQuestionRepository.findById(21L))
+                .thenReturn(Optional.of(originalQuestion()));
+
+        when(ollamaService.generate(any()))
+                .thenReturn("{\"question\":\"Q?\",\"correctAnswer\":\"A\","
+                        + "\"optionA\":\"A\",\"optionB\":\"B\",\"optionC\":\"C\",\"optionD\":\"D\"}");
+
+        assertThatThrownBy(() ->
+                followUpQuestionService.generate(21L)
+        )
+                .isInstanceOf(AiResponseException.class)
+                .hasMessageContaining("A IA retornou uma questão incompleta")
+                .hasMessageContaining("optionE");
+    }
+
+    // ----------------------------------------------------------------- helpers
+
+    private void stubQuizPersistence() {
+        when(quizSessionRepository.save(any(QuizSession.class)))
+                .thenAnswer(invocation -> {
+                    QuizSession session = invocation.getArgument(0);
+                    session.setId(44L);
+                    return session;
+                });
+
+        when(quizQuestionRepository.saveAll(any()))
+                .thenAnswer(invocation -> {
+                    List<QuizQuestion> questions = invocation.getArgument(0);
+
+                    for (int i = 0; i < questions.size(); i++) {
+                        questions.get(i).setId((long) i + 100);
+                    }
+
+                    return questions;
+                });
     }
 
     private Subject subject() {
@@ -357,16 +484,24 @@ class AiGenerationServicesTest {
         return subject;
     }
 
-    private MaterialChunk chunk(String content) {
-        MaterialChunk chunk = new MaterialChunk();
-        chunk.setContent(content);
-        return chunk;
-    }
-
     private String questionJson(String text, String correct) {
         return "{\"topic\":\"Java\",\"question\":\"" + text + "\","
                 + "\"optionA\":\"A1\",\"optionB\":\"B1\","
-                + "\"optionC\":\"C1\",\"optionD\":\"D1\","
+                + "\"optionC\":\"C1\",\"optionD\":\"D1\",\"optionE\":\"E1\","
+                + "\"correctAnswer\":\"" + correct + "\"}";
+    }
+
+    private String questionJsonWithoutTopic(String text, String correct) {
+        return "{\"question\":\"" + text + "\","
+                + "\"optionA\":\"A1\",\"optionB\":\"B1\","
+                + "\"optionC\":\"C1\",\"optionD\":\"D1\",\"optionE\":\"E1\","
+                + "\"correctAnswer\":\"" + correct + "\"}";
+    }
+
+    private String fullFollowUp(String correct) {
+        return "{\"topic\":\"Redes\",\"question\":\"Q?\","
+                + "\"optionA\":\"A\",\"optionB\":\"B\",\"optionC\":\"C\","
+                + "\"optionD\":\"D\",\"optionE\":\"E\","
                 + "\"correctAnswer\":\"" + correct + "\"}";
     }
 
@@ -383,8 +518,12 @@ class AiGenerationServicesTest {
     }
 
     private QuizQuestion originalQuestion() {
+        QuizSession session = new QuizSession();
+        session.setSubject(subject());
+
         QuizQuestion question = new QuizQuestion();
         question.setId(21L);
+        question.setSession(session);
         question.setTopic("Redes");
         question.setQuestion("O que é TCP?");
         return question;

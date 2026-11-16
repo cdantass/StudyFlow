@@ -5,6 +5,7 @@ import com.studyflow.AI.entity.ChatSession;
 import com.studyflow.AI.entity.Subject;
 import com.studyflow.AI.repository.ChatSessionRepository;
 import com.studyflow.AI.service.SubjectOwnershipService;
+import io.micrometer.observation.annotation.Observed;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,7 +18,10 @@ public class ChatSessionService {
 
     private final SubjectOwnershipService ownershipService;
 
-    @Transactional
+    @Observed(
+            name = "studyflow.chat.session.create",
+            contextualName = "create-chat-session"
+    )
     public CreateChatSessionResponse create(
             Long subjectId
     ) {

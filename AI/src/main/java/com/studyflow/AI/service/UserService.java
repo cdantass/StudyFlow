@@ -3,6 +3,7 @@ package com.studyflow.AI.service;
 import com.studyflow.AI.dto.users.RegisterRequest;
 import com.studyflow.AI.dto.users.UserResponse;
 import com.studyflow.AI.entity.User;
+import com.studyflow.AI.entity.enums.UserRole;
 import com.studyflow.AI.infra.exception.ConflictException;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.UserRepository;
@@ -33,6 +34,8 @@ public class UserService {
         user.setName(dto.name().trim());
         user.setEmail(email);
         user.setPassword(passwordEncoder.encode(dto.password()));
+        // Cadastro público nunca cria administrador, independentemente do que vier no corpo.
+        user.setRole(UserRole.STUDENT);
         userRepository.save(user);
         return new UserResponse(user);
     }

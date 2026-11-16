@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Pattern;
 
 public record SubmitAnswerRequest(
         @NotBlank(message = "answer is required")
-        @Pattern(regexp = "(?i)[A-D]", message = "answer must be A, B, C or D")
+        @Pattern(regexp = "(?i)[A-E]", message = "answer must be A, B, C, D or E")
         String answer
 ) {
 }

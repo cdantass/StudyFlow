@@ -3,8 +3,7 @@ package com.studyflow.AI.service;
 import com.studyflow.AI.entity.MaterialChunk;
 import com.studyflow.AI.entity.QuizQuestion;
 import com.studyflow.AI.ia.ContextLimiter;
-import com.studyflow.AI.ia.OllamaService;
-import com.studyflow.AI.service.SubjectOwnershipService;
+import io.micrometer.observation.annotation.Observed;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -23,6 +22,10 @@ public class QuizExplanationService {
 
     private final SubjectOwnershipService ownershipService;
 
+    @Observed(
+            name = "studyflow.quiz.explanation",
+            contextualName = "quiz-explanation"
+    )
     public String explain(
             QuizQuestion question
     ) {
@@ -100,6 +103,8 @@ public class QuizExplanationService {
             case "C" -> question.getOptionC();
 
             case "D" -> question.getOptionD();
+
+            case "E" -> question.getOptionE();
 
             default -> "";
         };

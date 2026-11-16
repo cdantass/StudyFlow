@@ -1,6 +1,6 @@
 package com.studyflow.AI.controller;
 
-import com.studyflow.AI.ia.OllamaService;
+import com.studyflow.AI.service.OllamaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;

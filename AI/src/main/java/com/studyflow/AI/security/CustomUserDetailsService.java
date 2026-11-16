@@ -1,6 +1,7 @@
 package com.studyflow.AI.security;
 
 import com.studyflow.AI.entity.User;
+import com.studyflow.AI.entity.enums.UserRole;
 import com.studyflow.AI.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -23,6 +24,8 @@ public class CustomUserDetailsService implements UserDetailsService {
         User user = repository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
+        UserRole role = user.getRole() == null ? UserRole.STUDENT : user.getRole();
+
         return new org.springframework.security.core.userdetails.User(
                 user.getEmail(),
                 user.getPassword(),
@@ -30,7 +33,7 @@ public class CustomUserDetailsService implements UserDetailsService {
                 true,
                 true,
                 true,
-                List.of(new SimpleGrantedAuthority("ROLE_USER"))
+                List.of(new SimpleGrantedAuthority("ROLE_" + role.name()))
         );
     }
 }
