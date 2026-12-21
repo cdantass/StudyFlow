@@ -44,12 +44,12 @@ class SubjectControllerTest {
     }
 
     @Test
-    @DisplayName("POST /users/{userId}/subjects: 201 com a disciplina criada")
+    @DisplayName("POST /subjects: 201 com a disciplina criada")
     void register_created() throws Exception {
-        when(service.register(1L, new RegisterSubject("Matemática")))
+        when(service.register(new RegisterSubject("Matemática")))
                 .thenReturn(new SubjectResponse(10L, "Matemática", 1L));
 
-        mockMvc.perform(post("/users/1/subjects")
+        mockMvc.perform(post("/subjects")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"Matemática\"}"))
                 .andExpect(status().isCreated())
@@ -59,9 +59,9 @@ class SubjectControllerTest {
     }
 
     @Test
-    @DisplayName("POST /users/{userId}/subjects: 400 quando o título está em branco")
+    @DisplayName("POST /subjects: 400 quando o título está em branco")
     void register_invalidBody() throws Exception {
-        mockMvc.perform(post("/users/1/subjects")
+        mockMvc.perform(post("/subjects")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"\"}"))
                 .andExpect(status().isBadRequest());
@@ -70,13 +70,13 @@ class SubjectControllerTest {
     }
 
     @Test
-    @DisplayName("GET /users/{userId}/subjects: 200 com a lista")
+    @DisplayName("GET /subjects: 200 com a lista")
     void findAll_ok() throws Exception {
-        when(service.findAll(1L)).thenReturn(List.of(
+        when(service.findAll()).thenReturn(List.of(
                 new SubjectResponse(10L, "Matemática", 1L),
                 new SubjectResponse(11L, "Física", 1L)));
 
-        mockMvc.perform(get("/users/1/subjects"))
+        mockMvc.perform(get("/subjects"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].title").value("Matemática"))
@@ -84,22 +84,22 @@ class SubjectControllerTest {
     }
 
     @Test
-    @DisplayName("GET /users/{userId}/subjects/{subjectId}: 200 com a disciplina")
+    @DisplayName("GET /subjects/{subjectId}: 200 com a disciplina")
     void findById_ok() throws Exception {
-        when(service.findById(1L, 10L)).thenReturn(new SubjectResponse(10L, "Matemática", 1L));
+        when(service.findById(10L)).thenReturn(new SubjectResponse(10L, "Matemática", 1L));
 
-        mockMvc.perform(get("/users/1/subjects/10"))
+        mockMvc.perform(get("/subjects/10"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(10));
     }
 
     @Test
-    @DisplayName("PUT /users/{userId}/subjects/{subjectId}: 200 com a disciplina atualizada")
+    @DisplayName("PUT /subjects/{subjectId}: 200 com a disciplina atualizada")
     void update_ok() throws Exception {
-        when(service.update(1L, 10L, new UpdateSubject("Novo")))
+        when(service.update(10L, new UpdateSubject("Novo")))
                 .thenReturn(new SubjectResponse(10L, "Novo", 1L));
 
-        mockMvc.perform(put("/users/1/subjects/10")
+        mockMvc.perform(put("/subjects/10")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"Novo\"}"))
                 .andExpect(status().isOk())
@@ -107,9 +107,9 @@ class SubjectControllerTest {
     }
 
     @Test
-    @DisplayName("PUT /users/{userId}/subjects/{subjectId}: 400 quando o título está em branco")
+    @DisplayName("PUT /subjects/{subjectId}: 400 quando o título está em branco")
     void update_invalidBody() throws Exception {
-        mockMvc.perform(put("/users/1/subjects/10")
+        mockMvc.perform(put("/subjects/10")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"  \"}"))
                 .andExpect(status().isBadRequest());
@@ -118,11 +118,11 @@ class SubjectControllerTest {
     }
 
     @Test
-    @DisplayName("DELETE /users/{userId}/subjects/{subjectId}: 204")
+    @DisplayName("DELETE /subjects/{subjectId}: 204")
     void delete_noContent() throws Exception {
-        mockMvc.perform(delete("/users/1/subjects/10"))
+        mockMvc.perform(delete("/subjects/10"))
                 .andExpect(status().isNoContent());
 
-        verify(service).delete(1L, 10L);
+        verify(service).delete(10L);
     }
 }

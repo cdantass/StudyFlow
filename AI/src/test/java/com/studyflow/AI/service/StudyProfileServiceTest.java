@@ -3,10 +3,10 @@ package com.studyflow.AI.service;
 
 import com.studyflow.AI.dto.analytics.TopicPerformanceResponse;
 import com.studyflow.AI.entity.StudyProfile;
+import com.studyflow.AI.entity.Subject;
 import com.studyflow.AI.entity.User;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.StudyProfileRepository;
-import com.studyflow.AI.repository.UserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,7 +31,7 @@ class StudyProfileServiceTest {
     private StudyProfileRepository repository;
 
     @Mock
-    private UserRepository userRepository;
+    private SubjectOwnershipService ownershipService;
 
     @Mock
     private StudyAnalyticsService analyticsService;
@@ -45,13 +45,13 @@ class StudyProfileServiceTest {
         User user = new User();
         user.setId(7L);
 
-        when(userRepository.findById(7L))
-                .thenReturn(Optional.of(user));
+        when(ownershipService.validateOwner(9L))
+                .thenReturn(new Subject(9L, user, "Java"));
 
         when(analyticsService.analyze(9L))
                 .thenReturn(List.of());
 
-        when(repository.findByUserId(7L))
+        when(repository.findByUserIdAndSubjectId(7L, 9L))
                 .thenReturn(Optional.empty());
 
         var response = service.generate(7L, 9L);
@@ -79,8 +79,8 @@ class StudyProfileServiceTest {
 
         StudyProfile existing = new StudyProfile();
 
-        when(userRepository.findById(7L))
-                .thenReturn(Optional.of(user));
+        when(ownershipService.validateOwner(9L))
+                .thenReturn(new Subject(9L, user, "Java"));
 
         when(analyticsService.analyze(9L))
                 .thenReturn(List.of(
@@ -92,7 +92,7 @@ class StudyProfileServiceTest {
                         )
                 ));
 
-        when(repository.findByUserId(7L))
+        when(repository.findByUserIdAndSubjectId(7L, 9L))
                 .thenReturn(Optional.of(existing));
 
         var response = service.generate(7L, 9L);
@@ -108,10 +108,12 @@ class StudyProfileServiceTest {
     }
 
     @Test
-    @DisplayName("StudyProfileService: lança NotFound quando usuário não existe")
+    @DisplayName("StudyProfileService: lança NotFound quando a disciplina é de outro usuário")
     void userNotFound() {
-        when(userRepository.findById(404L))
-                .thenReturn(Optional.empty());
+        User owner = new User();
+        owner.setId(7L);
+        when(ownershipService.validateOwner(9L))
+                .thenReturn(new Subject(9L, owner, "Java"));
 
         assertThatThrownBy(() ->
                 service.generate(404L, 9L)

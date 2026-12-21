@@ -30,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ExtendWith(MockitoExtension.class)
 class StudyMaterialControllerTest {
 
-    private static final String BASE = "/users/1/subjects/2/materials";
+    private static final String BASE = "/subjects/2/materials";
 
     @Mock
     private StudyMaterialService service;
@@ -55,7 +55,7 @@ class StudyMaterialControllerTest {
     void register_created() throws Exception {
         MockMultipartFile file = new MockMultipartFile(
                 "file", "aula.pdf", "application/pdf", "conteudo".getBytes());
-        when(service.register(eq(1L), eq(2L), any(MultipartFile.class))).thenReturn(response(5L));
+        when(service.register(eq(2L), any(MultipartFile.class))).thenReturn(response(5L));
 
         mockMvc.perform(multipart(BASE).file(file))
                 .andExpect(status().isCreated())
@@ -76,7 +76,7 @@ class StudyMaterialControllerTest {
     @Test
     @DisplayName("GET materials: 200 com a lista")
     void findAll_ok() throws Exception {
-        when(service.findAll(1L, 2L)).thenReturn(List.of(response(5L), response(6L)));
+        when(service.findAll(2L)).thenReturn(List.of(response(5L), response(6L)));
 
         mockMvc.perform(get(BASE))
                 .andExpect(status().isOk())
@@ -88,7 +88,7 @@ class StudyMaterialControllerTest {
     @Test
     @DisplayName("GET materials/{id}: 200 com o material")
     void findById_ok() throws Exception {
-        when(service.findById(1L, 2L, 5L)).thenReturn(response(5L));
+        when(service.findById(2L, 5L)).thenReturn(response(5L));
 
         mockMvc.perform(get(BASE + "/5"))
                 .andExpect(status().isOk())
@@ -101,6 +101,6 @@ class StudyMaterialControllerTest {
         mockMvc.perform(delete(BASE + "/5"))
                 .andExpect(status().isNoContent());
 
-        verify(service).delete(1L, 2L, 5L);
+        verify(service).delete(2L, 5L);
     }
 }

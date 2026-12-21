@@ -3,8 +3,10 @@ package com.studyflow.AI.service;
 import com.studyflow.AI.dto.users.RegisterRequest;
 import com.studyflow.AI.dto.users.UserResponse;
 import com.studyflow.AI.entity.User;
+import com.studyflow.AI.infra.exception.ConflictException;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.UserRepository;
+import com.studyflow.AI.security.CurrentUserService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,9 +15,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
-
-import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -32,6 +31,9 @@ class UserServiceTest {
 
     @Mock
     private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private CurrentUserService currentUserService;
 
     @InjectMocks
     private UserService userService;
@@ -77,7 +79,7 @@ class UserServiceTest {
     @DisplayName("findById: retorna o usuário quando existe")
     void findById_returnsUser() {
         User user = new User(1L, "Ana", "ana@email.com", "123456", true);
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(currentUserService.getCurrentUser()).thenReturn(user);
 
         UserResponse response = userService.findById(1L);
 
@@ -87,9 +89,10 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("findById: lança NotFoundException quando não existe")
-    void findById_notFound() {
-        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+    @DisplayName("findById: não expõe outro usuário")
+    void findById_otherUser() {
+        when(currentUserService.getCurrentUser())
+                .thenReturn(new User(1L, "Ana", "ana@email.com", "123456", true));
 
         assertThatThrownBy(() -> userService.findById(99L))
                 .isInstanceOf(NotFoundException.class)
@@ -97,33 +100,22 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("findAll: mapeia todos os usuários")
-    void findAll_returnsAll() {
-        when(userRepository.findAll()).thenReturn(List.of(
-                new User(1L, "Ana", "ana@email.com", "123456", true),
-                new User(2L, "Bia", "bia@email.com", "654321", false)
-        ));
+    @DisplayName("register: recusa e-mail já cadastrado")
+    void register_duplicatedEmail() {
+        when(userRepository.existsByEmailIgnoreCase("ana@email.com")).thenReturn(true);
 
-        List<UserResponse> result = userService.findAll();
+        assertThatThrownBy(() -> userService.register(
+                new RegisterRequest("Ana", "ana@email.com", "12345678")))
+                .isInstanceOf(ConflictException.class);
 
-        assertThat(result).hasSize(2);
-        assertThat(result).extracting(UserResponse::name).containsExactly("Ana", "Bia");
-        assertThat(result).extracting(UserResponse::active).containsExactly(true, false);
-    }
-
-    @Test
-    @DisplayName("findAll: retorna lista vazia quando não há usuários")
-    void findAll_empty() {
-        when(userRepository.findAll()).thenReturn(List.of());
-
-        assertThat(userService.findAll()).isEmpty();
+        verify(userRepository, never()).save(any());
     }
 
     @Test
     @DisplayName("delete: faz exclusão lógica (active = false)")
     void delete_marksUserAsInactive() {
         User user = new User(1L, "Ana", "ana@email.com", "123456", true);
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(currentUserService.getCurrentUser()).thenReturn(user);
 
         userService.delete(1L);
 
@@ -133,9 +125,10 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("delete: lança NotFoundException e não salva quando não existe")
-    void delete_notFound() {
-        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+    @DisplayName("delete: não desativa a conta de outro usuário")
+    void delete_otherUser() {
+        when(currentUserService.getCurrentUser())
+                .thenReturn(new User(1L, "Ana", "ana@email.com", "123456", true));
 
         assertThatThrownBy(() -> userService.delete(99L))
                 .isInstanceOf(NotFoundException.class)
