@@ -186,7 +186,7 @@ class PracticeServiceTest {
                 practiceService.createAttempt(request)
         )
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Not enough questions");
+                .hasMessageContaining("Not enough approved questions");
 
         verify(attemptRepository, never()).save(any());
         verify(attemptQuestionRepository, never()).saveAll(any());

@@ -13,7 +13,7 @@ jobs:
         image: postgres:17
         env:
           POSTGRES_DB: studyflow
-          POSTGRES_PASSWORD: ci-only
+          POSTGRES_HOST_AUTH_METHOD: trust # banco descartável, só existe durante o job
         ports: ["5432:5432"]
         options: >-
           --health-cmd pg_isready --health-interval 10s
@@ -21,9 +21,8 @@ jobs:
     env:
       SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/studyflow
       SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: ci-only
+      SPRING_DATASOURCE_PASSWORD: ""
       SPRING_JPA_HIBERNATE_DDL_AUTO: validate
-      JWT_SECRET: ci-only-secret-not-used-in-production-0123456789
       OLLAMA_URL: http://localhost:11434
       OLLAMA_MODEL: llama3.1:8b
     steps:
@@ -33,6 +32,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
+      - run: echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - run: mvn -B verify
         working-directory: AI
 

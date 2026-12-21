@@ -5,7 +5,6 @@ import com.studyflow.AI.entity.ChatSession;
 import com.studyflow.AI.entity.Subject;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.ChatSessionRepository;
-import com.studyflow.AI.repository.SubjectRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,7 +13,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,7 +25,7 @@ import static org.mockito.Mockito.when;
 class ChatSessionServiceTest {
 
     @Mock
-    private SubjectRepository subjectRepository;
+    private SubjectOwnershipService ownershipService;
 
     @Mock
     private ChatSessionRepository chatSessionRepository;
@@ -41,8 +39,8 @@ class ChatSessionServiceTest {
         Subject subject = new Subject();
         subject.setId(12L);
 
-        when(subjectRepository.findById(12L))
-                .thenReturn(Optional.of(subject));
+        when(ownershipService.validateOwner(12L))
+                .thenReturn(subject);
 
         when(chatSessionRepository.save(any(ChatSession.class)))
                 .thenAnswer(invocation -> {
@@ -67,8 +65,8 @@ class ChatSessionServiceTest {
     @Test
     @DisplayName("ChatSessionService: rejeita disciplina inexistente")
     void subjectNotFound() {
-        when(subjectRepository.findById(404L))
-                .thenReturn(Optional.empty());
+        when(ownershipService.validateOwner(404L))
+                .thenThrow(new NotFoundException("Subject not found"));
 
         assertThatThrownBy(() -> service.create(404L))
                 .isInstanceOf(NotFoundException.class)

@@ -39,6 +39,9 @@ class SummaryServiceTest {
     @Mock
     private OllamaService ollamaService;
 
+    @Mock
+    private SubjectOwnershipService ownershipService;
+
     @InjectMocks
     private SummaryService service;
 
@@ -98,6 +101,7 @@ class SummaryServiceTest {
     @Test
     @DisplayName("findAll: retorna os resumos do material")
     void findAll_returnsSummaries() {
+        when(studyMaterialRepository.findById(5L)).thenReturn(Optional.of(material(5L, "texto")));
         StudyMaterial material = material(5L, "texto");
         LocalDateTime now = LocalDateTime.now();
         when(summaryRepository.findAllByStudyMaterialId(5L)).thenReturn(List.of(
@@ -114,6 +118,7 @@ class SummaryServiceTest {
     @Test
     @DisplayName("findAll: retorna lista vazia quando não há resumos")
     void findAll_empty() {
+        when(studyMaterialRepository.findById(5L)).thenReturn(Optional.of(material(5L, "texto")));
         when(summaryRepository.findAllByStudyMaterialId(5L)).thenReturn(List.of());
 
         assertThat(service.findAll(5L)).isEmpty();

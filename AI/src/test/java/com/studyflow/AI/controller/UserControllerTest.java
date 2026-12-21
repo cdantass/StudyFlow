@@ -49,7 +49,7 @@ class UserControllerTest {
         mockMvc.perform(post("/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"Ana","email":"ana@email.com","password":"123456"}
+                                {"name":"Ana","email":"ana@email.com","password":"12345678"}
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1))
@@ -58,7 +58,7 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.active").value(true))
                 .andExpect(jsonPath("$.password").doesNotExist());
 
-        verify(userService).register(new RegisterRequest("Ana", "ana@email.com", "123456"));
+        verify(userService).register(new RegisterRequest("Ana", "ana@email.com", "12345678"));
     }
 
     @Test

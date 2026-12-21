@@ -6,7 +6,6 @@ import com.studyflow.AI.entity.Subject;
 import com.studyflow.AI.entity.User;
 import com.studyflow.AI.infra.exception.NotFoundException;
 import com.studyflow.AI.repository.StudyMaterialRepository;
-import com.studyflow.AI.repository.SubjectRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,6 +13,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 
@@ -35,7 +35,10 @@ class StudyMaterialServiceTest {
     private StudyMaterialRepository repository;
 
     @Mock
-    private SubjectRepository subjectRepository;
+    private SubjectOwnershipService ownershipService;
+
+    @Spy
+    private PdfValidatorService pdfValidatorService = new PdfValidatorService();
 
     @Mock
     private FileStorageService fileStorageService;
@@ -68,14 +71,14 @@ class StudyMaterialServiceTest {
     @DisplayName("register: PDF é salvo, tem o texto extraído e gera os chunks")
     void register_pdf_extractsText() {
         MockMultipartFile file = new MockMultipartFile(
-                "file", "aula.pdf", "application/pdf", "conteudo".getBytes());
-        when(subjectRepository.findByIdAndUserId(2L, 1L)).thenReturn(Optional.of(subject));
+                "file", "aula.pdf", "application/pdf", "%PDF-conteudo".getBytes());
+        when(ownershipService.validateOwner(2L)).thenReturn(subject);
         when(fileStorageService.save(file)).thenReturn("uploads/x_aula.pdf");
         when(pdfTextExtractorService.extractText("uploads/x_aula.pdf")).thenReturn("Texto do PDF");
         when(repository.save(any(StudyMaterial.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        MaterialResponse response = service.register(1L, 2L, file);
+        MaterialResponse response = service.register(2L, file);
 
         ArgumentCaptor<StudyMaterial> captor = ArgumentCaptor.forClass(StudyMaterial.class);
         verify(repository).save(captor.capture());
@@ -96,28 +99,45 @@ class StudyMaterialServiceTest {
     }
 
     @Test
-    @DisplayName("register: arquivo que não é PDF não passa pelo extrator e fica com texto vazio")
-    void register_nonPdf_doesNotExtract() {
+    @DisplayName("register: rejeita arquivo sem assinatura de PDF antes de gravar em disco")
+    void register_nonPdf_isRejected() {
         MockMultipartFile file = new MockMultipartFile(
                 "file", "notas.txt", "text/plain", "conteudo".getBytes());
-        when(subjectRepository.findByIdAndUserId(2L, 1L)).thenReturn(Optional.of(subject));
-        when(fileStorageService.save(file)).thenReturn("uploads/x_notas.txt");
+        when(ownershipService.validateOwner(2L)).thenReturn(subject);
 
-        MaterialResponse response = service.register(1L, 2L, file);
+        assertThatThrownBy(() -> service.register(2L, file))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Only valid PDF files are allowed");
 
-        verifyNoInteractions(pdfTextExtractorService);
-        assertThat(response.extractedText()).isEmpty();
-        assertThat(response.contentType()).isEqualTo("text/plain");
+        verifyNoInteractions(fileStorageService, pdfTextExtractorService, materialChunkService);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("register: apaga o arquivo quando o PDF não tem texto")
+    void register_withoutText_removesFile() {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "aula.pdf", "application/pdf", "%PDF-conteudo".getBytes());
+        when(ownershipService.validateOwner(2L)).thenReturn(subject);
+        when(fileStorageService.save(file)).thenReturn("uploads/x_aula.pdf");
+        when(pdfTextExtractorService.extractText("uploads/x_aula.pdf")).thenReturn(" ");
+
+        assertThatThrownBy(() -> service.register(2L, file))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("The PDF contains no extractable text");
+
+        verify(fileStorageService).delete("uploads/x_aula.pdf");
+        verify(repository, never()).save(any());
     }
 
     @Test
     @DisplayName("register: lança NotFoundException quando a disciplina não existe")
     void register_subjectNotFound() {
         MockMultipartFile file = new MockMultipartFile(
-                "file", "aula.pdf", "application/pdf", "conteudo".getBytes());
-        when(subjectRepository.findByIdAndUserId(2L, 1L)).thenReturn(Optional.empty());
+                "file", "aula.pdf", "application/pdf", "%PDF-conteudo".getBytes());
+        when(ownershipService.validateOwner(2L)).thenThrow(new NotFoundException("Subject not found"));
 
-        assertThatThrownBy(() -> service.register(1L, 2L, file))
+        assertThatThrownBy(() -> service.register(2L, file))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Subject not found");
 
@@ -130,9 +150,9 @@ class StudyMaterialServiceTest {
     void register_emptyFile() {
         MockMultipartFile file = new MockMultipartFile(
                 "file", "vazio.pdf", "application/pdf", new byte[0]);
-        when(subjectRepository.findByIdAndUserId(2L, 1L)).thenReturn(Optional.of(subject));
+        when(ownershipService.validateOwner(2L)).thenReturn(subject);
 
-        assertThatThrownBy(() -> service.register(1L, 2L, file))
+        assertThatThrownBy(() -> service.register(2L, file))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("File cannot be empty");
 
@@ -145,10 +165,10 @@ class StudyMaterialServiceTest {
     @Test
     @DisplayName("findById: retorna o material da disciplina")
     void findById_returnsMaterial() {
-        when(subjectRepository.findByIdAndUserId(2L, 1L)).thenReturn(Optional.of(subject));
+        when(ownershipService.validateOwner(2L)).thenReturn(subject);
         when(repository.findByIdAndSubjectId(5L, 2L)).thenReturn(Optional.of(material(5L)));
 
-        MaterialResponse response = service.findById(1L, 2L, 5L);
+        MaterialResponse response = service.findById(2L, 5L);
 
         assertThat(response.id()).isEqualTo(5L);
         assertThat(response.subjectId()).isEqualTo(2L);
@@ -157,9 +177,9 @@ class StudyMaterialServiceTest {
     @Test
     @DisplayName("findById: lança NotFoundException quando a disciplina não existe")
     void findById_subjectNotFound() {
-        when(subjectRepository.findByIdAndUserId(2L, 1L)).thenReturn(Optional.empty());
+        when(ownershipService.validateOwner(2L)).thenThrow(new NotFoundException("Subject not found"));
 
-        assertThatThrownBy(() -> service.findById(1L, 2L, 5L))
+        assertThatThrownBy(() -> service.findById(2L, 5L))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Subject not found");
 
@@ -169,10 +189,10 @@ class StudyMaterialServiceTest {
     @Test
     @DisplayName("findById: lança NotFoundException quando o material não existe")
     void findById_materialNotFound() {
-        when(subjectRepository.findByIdAndUserId(2L, 1L)).thenReturn(Optional.of(subject));
+        when(ownershipService.validateOwner(2L)).thenReturn(subject);
         when(repository.findByIdAndSubjectId(5L, 2L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.findById(1L, 2L, 5L))
+        assertThatThrownBy(() -> service.findById(2L, 5L))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Material not found");
     }
@@ -182,10 +202,10 @@ class StudyMaterialServiceTest {
     @Test
     @DisplayName("findAll: lista os materiais da disciplina")
     void findAll_returnsMaterials() {
-        when(subjectRepository.findByIdAndUserId(2L, 1L)).thenReturn(Optional.of(subject));
+        when(ownershipService.validateOwner(2L)).thenReturn(subject);
         when(repository.findAllBySubjectId(2L)).thenReturn(List.of(material(5L), material(6L)));
 
-        List<MaterialResponse> result = service.findAll(1L, 2L);
+        List<MaterialResponse> result = service.findAll(2L);
 
         assertThat(result).extracting(MaterialResponse::id).containsExactly(5L, 6L);
     }
@@ -193,9 +213,9 @@ class StudyMaterialServiceTest {
     @Test
     @DisplayName("findAll: lança NotFoundException quando a disciplina não existe")
     void findAll_subjectNotFound() {
-        when(subjectRepository.findByIdAndUserId(2L, 1L)).thenReturn(Optional.empty());
+        when(ownershipService.validateOwner(2L)).thenThrow(new NotFoundException("Subject not found"));
 
-        assertThatThrownBy(() -> service.findAll(1L, 2L))
+        assertThatThrownBy(() -> service.findAll(2L))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Subject not found");
 
@@ -208,10 +228,10 @@ class StudyMaterialServiceTest {
     @DisplayName("delete: remove o material e o arquivo físico")
     void delete_removesMaterial() {
         StudyMaterial material = material(5L);
-        when(subjectRepository.findByIdAndUserId(2L, 1L)).thenReturn(Optional.of(subject));
+        when(ownershipService.validateOwner(2L)).thenReturn(subject);
         when(repository.findByIdAndSubjectId(5L, 2L)).thenReturn(Optional.of(material));
 
-        service.delete(1L, 2L, 5L);
+        service.delete(2L, 5L);
 
         verify(repository).delete(material);
         verify(fileStorageService).delete("uploads/x_aula.pdf");
@@ -220,9 +240,9 @@ class StudyMaterialServiceTest {
     @Test
     @DisplayName("delete: lança NotFoundException quando a disciplina não existe")
     void delete_subjectNotFound() {
-        when(subjectRepository.findByIdAndUserId(2L, 1L)).thenReturn(Optional.empty());
+        when(ownershipService.validateOwner(2L)).thenThrow(new NotFoundException("Subject not found"));
 
-        assertThatThrownBy(() -> service.delete(1L, 2L, 5L))
+        assertThatThrownBy(() -> service.delete(2L, 5L))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Subject not found");
 
@@ -232,10 +252,10 @@ class StudyMaterialServiceTest {
     @Test
     @DisplayName("delete: lança NotFoundException quando o material não existe")
     void delete_materialNotFound() {
-        when(subjectRepository.findByIdAndUserId(2L, 1L)).thenReturn(Optional.of(subject));
+        when(ownershipService.validateOwner(2L)).thenReturn(subject);
         when(repository.findByIdAndSubjectId(5L, 2L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.delete(1L, 2L, 5L))
+        assertThatThrownBy(() -> service.delete(2L, 5L))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Material not found");
 
