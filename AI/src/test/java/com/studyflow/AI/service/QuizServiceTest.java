@@ -1,6 +1,8 @@
 
 package com.studyflow.AI.service;
 
+import com.studyflow.AI.entity.Subject;
+
 import com.studyflow.AI.dto.quiz.SubmitAnswerRequest;
 import com.studyflow.AI.entity.QuizAttempt;
 import com.studyflow.AI.entity.QuizQuestion;
@@ -43,6 +45,9 @@ class QuizServiceTest {
 
     @Mock
     private QuizSessionRepository sessionRepository;
+
+    @Mock
+    private SubjectOwnershipService ownershipService;
 
     @InjectMocks
     private QuizService service;
@@ -139,6 +144,7 @@ class QuizServiceTest {
     void calculatesResultAndUpdatesScore() {
         QuizSession session = new QuizSession();
         session.setId(3L);
+        session.setSubject(new Subject());
         session.setTotalQuestions(5);
 
         when(sessionRepository.findById(3L))
@@ -167,6 +173,7 @@ class QuizServiceTest {
     void fallsBackToQuestionCount() {
         QuizSession session = new QuizSession();
         session.setId(4L);
+        session.setSubject(new Subject());
         session.setTotalQuestions(null);
 
         when(sessionRepository.findById(4L))
@@ -209,6 +216,7 @@ class QuizServiceTest {
     void zeroQuestions() {
         QuizSession session = new QuizSession();
         session.setId(5L);
+        session.setSubject(new Subject());
         session.setTotalQuestions(0);
 
         when(sessionRepository.findById(5L))
@@ -229,6 +237,9 @@ class QuizServiceTest {
         QuizQuestion question = new QuizQuestion();
         question.setId(10L);
         question.setCorrectAnswer("A");
+        QuizSession session = new QuizSession();
+        session.setSubject(new Subject());
+        question.setSession(session);
         return question;
     }
 

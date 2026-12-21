@@ -49,13 +49,16 @@ class ChatServiceTest {
     @Mock
     private SemanticSearchService semanticSearchService;
 
+    @Mock
+    private SubjectOwnershipService ownershipService;
+
     @InjectMocks
     private ChatService service;
 
     @Test
     @DisplayName("sendMessage: salva a mensagem do usuário, chama a IA e salva a resposta")
     void sendMessage_savesBothMessages() {
-        ChatSession session = new ChatSession(1L, null, null);
+        ChatSession session = new ChatSession(1L, subject(), null);
         when(sessionRepository.findById(1L)).thenReturn(Optional.of(session));
         when(ollamaService.generate(anyString())).thenReturn("Olá, como posso ajudar?");
         when(messageRepository.save(any(ChatMessage.class))).thenAnswer(invocation -> {
@@ -114,25 +117,24 @@ class ChatServiceTest {
     }
 
     @Test
-    @DisplayName("sendMessage: a mensagem do usuário é salva antes de chamar a IA")
-    void sendMessage_savesUserMessageBeforeCallingAi() {
+    @DisplayName("sendMessage: só salva as mensagens depois que a IA responde")
+    void sendMessage_savesMessagesAfterAiAnswers() {
         when(sessionRepository.findById(1L))
-                .thenReturn(Optional.of(new ChatSession(1L, null, null)));
+                .thenReturn(Optional.of(new ChatSession(1L, subject(), null)));
         when(ollamaService.generate(anyString())).thenReturn("Resposta");
 
         service.sendMessage(1L, new SendMessageRequest("Pergunta"));
 
         InOrder order = inOrder(messageRepository, ollamaService);
-        order.verify(messageRepository).save(any(ChatMessage.class));
         order.verify(ollamaService).generate(anyString());
-        order.verify(messageRepository).save(any(ChatMessage.class));
+        order.verify(messageRepository, times(2)).save(any(ChatMessage.class));
     }
 
     @Test
     @DisplayName("sendMessage: inclui a pergunta no prompt enviado à IA")
     void sendMessage_promptContainsQuestion() {
         when(sessionRepository.findById(1L))
-                .thenReturn(Optional.of(new ChatSession(1L, null, null)));
+                .thenReturn(Optional.of(new ChatSession(1L, subject(), null)));
         when(ollamaService.generate(anyString())).thenReturn("Resposta");
 
         service.sendMessage(1L, new SendMessageRequest("O que é recursão?"));
@@ -146,15 +148,15 @@ class ChatServiceTest {
     @Test
     @DisplayName("sendMessage: inclui o histórico anterior da sessão no prompt")
     void sendMessage_promptContainsHistory() {
-        ChatSession session = new ChatSession(1L, null, null);
+        ChatSession session = new ChatSession(1L, subject(), null);
         when(sessionRepository.findById(1L)).thenReturn(Optional.of(session));
 
         ChatMessage previousUser = new ChatMessage(session, "USER", "Mensagem antiga");
         previousUser.setId(1L);
         ChatMessage previousAssistant = new ChatMessage(session, "ASSISTANT", "Resposta antiga");
         previousAssistant.setId(2L);
-        when(messageRepository.findAllBySessionId(1L))
-                .thenReturn(List.of(previousAssistant, previousUser)); // fora de ordem de propósito
+        when(messageRepository.findTop10BySessionIdOrderByIdDesc(1L))
+                .thenReturn(List.of(previousAssistant, previousUser)); // o repositório devolve da mais nova para a mais antiga
 
         when(ollamaService.generate(anyString())).thenReturn("Resposta nova");
 
@@ -194,22 +196,10 @@ class ChatServiceTest {
     }
 
     @Test
-    @DisplayName("sendMessage: não faz busca semântica quando a sessão não tem disciplina")
-    void sendMessage_noSubject_skipsSemanticSearch() {
-        when(sessionRepository.findById(1L))
-                .thenReturn(Optional.of(new ChatSession(1L, null, null)));
-        when(ollamaService.generate(anyString())).thenReturn("Resposta");
-
-        service.sendMessage(1L, new SendMessageRequest("Oi"));
-
-        verifyNoInteractions(semanticSearchService);
-    }
-
-    @Test
     @DisplayName("sendMessage: rejeita mensagem vazia sem salvar nem chamar a IA")
     void sendMessage_blankMessage() {
         when(sessionRepository.findById(1L))
-                .thenReturn(Optional.of(new ChatSession(1L, null, null)));
+                .thenReturn(Optional.of(new ChatSession(1L, subject(), null)));
 
         assertThatThrownBy(() -> service.sendMessage(1L, new SendMessageRequest("   ")))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -231,10 +221,10 @@ class ChatServiceTest {
     }
 
     @Test
-    @DisplayName("sendMessage: propaga o erro da IA e não salva a resposta do assistente")
+    @DisplayName("sendMessage: propaga o erro da IA e não salva mensagem órfã")
     void sendMessage_ollamaFails() {
         when(sessionRepository.findById(1L))
-                .thenReturn(Optional.of(new ChatSession(1L, null, null)));
+                .thenReturn(Optional.of(new ChatSession(1L, subject(), null)));
         when(ollamaService.generate(anyString()))
                 .thenThrow(new RuntimeException("Ollama indisponível"));
 
@@ -242,9 +232,12 @@ class ChatServiceTest {
                 .isInstanceOf(RuntimeException.class)
                 .hasMessage("Ollama indisponível");
 
-        ArgumentCaptor<ChatMessage> captor = ArgumentCaptor.forClass(ChatMessage.class);
-        verify(messageRepository, times(1)).save(captor.capture());
-        assertThat(captor.getValue().getRole()).isEqualTo("USER");
-        verify(messageRepository, never()).save(argThat(m -> "ASSISTANT".equals(m.getRole())));
+        verify(messageRepository, never()).save(any());
+    }
+
+    private Subject subject() {
+        Subject subject = new Subject();
+        subject.setId(7L);
+        return subject;
     }
 }

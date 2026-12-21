@@ -47,7 +47,7 @@ class DtoValidationTest {
     @Test
     @DisplayName("RegisterRequest: dados válidos não geram violações")
     void registerRequest_valid() {
-        assertThat(validator.validate(new RegisterRequest("Ana", "ana@email.com", "123456"))).isEmpty();
+        assertThat(validator.validate(new RegisterRequest("Ana", "ana@email.com", "12345678"))).isEmpty();
     }
 
     @ParameterizedTest
@@ -55,7 +55,7 @@ class DtoValidationTest {
     @ValueSource(strings = {"   "})
     @DisplayName("RegisterRequest: nome em branco é inválido")
     void registerRequest_blankName(String name) {
-        assertThat(messages(new RegisterRequest(name, "ana@email.com", "123456")))
+        assertThat(messages(new RegisterRequest(name, "ana@email.com", "12345678")))
                 .contains("Name is required");
     }
 
@@ -63,7 +63,7 @@ class DtoValidationTest {
     @NullAndEmptySource
     @DisplayName("RegisterRequest: e-mail em branco é inválido")
     void registerRequest_blankEmail(String email) {
-        assertThat(messages(new RegisterRequest("Ana", email, "123456")))
+        assertThat(messages(new RegisterRequest("Ana", email, "12345678")))
                 .contains("Email is required");
     }
 
@@ -71,21 +71,21 @@ class DtoValidationTest {
     @ValueSource(strings = {"semarroba", "ana@", "@email.com"})
     @DisplayName("RegisterRequest: e-mail com formato inválido")
     void registerRequest_invalidEmail(String email) {
-        assertThat(messages(new RegisterRequest("Ana", email, "123456")))
+        assertThat(messages(new RegisterRequest("Ana", email, "12345678")))
                 .contains("Invalid Email");
     }
 
     @Test
-    @DisplayName("RegisterRequest: senha com menos de 6 caracteres é inválida")
+    @DisplayName("RegisterRequest: senha com menos de 8 caracteres é inválida")
     void registerRequest_shortPassword() {
-        assertThat(messages(new RegisterRequest("Ana", "ana@email.com", "12345")))
-                .contains("Password must be at least 6 characters");
+        assertThat(messages(new RegisterRequest("Ana", "ana@email.com", "1234567")))
+                .contains("Password must be between 8 and 72 characters");
     }
 
     @Test
-    @DisplayName("RegisterRequest: senha com exatamente 6 caracteres é válida")
+    @DisplayName("RegisterRequest: senha com exatamente 8 caracteres é válida")
     void registerRequest_passwordBoundary() {
-        assertThat(validator.validate(new RegisterRequest("Ana", "ana@email.com", "123456"))).isEmpty();
+        assertThat(validator.validate(new RegisterRequest("Ana", "ana@email.com", "12345678"))).isEmpty();
     }
 
     @Test

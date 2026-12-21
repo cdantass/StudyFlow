@@ -76,9 +76,9 @@ class AiDtoValidationTest {
     }
 
     @Test
-    @DisplayName("DTOs de IA: rejeita resposta fora de A a D")
+    @DisplayName("DTOs de IA: rejeita resposta fora de A a E")
     void invalidAnswers() {
-        for (String answer : new String[]{null, "", " ", "E", "AB"}) {
+        for (String answer : new String[]{null, "", " ", "F", "AB"}) {
             assertThat(validator.validate(
                     new SubmitAnswerRequest(answer)
             )).isNotEmpty();
