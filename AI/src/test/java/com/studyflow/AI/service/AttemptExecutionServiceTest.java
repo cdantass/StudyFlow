@@ -98,6 +98,9 @@ class AttemptExecutionServiceTest {
     @Captor
     private ArgumentCaptor<AttemptAnswer> answerCaptor;
 
+    @Mock
+    private ErrorReviewService errorReviewService;
+
     @InjectMocks
     private AttemptExecutionService service;
 

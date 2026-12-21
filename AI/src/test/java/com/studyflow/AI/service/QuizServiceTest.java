@@ -140,7 +140,7 @@ class QuizServiceTest {
     }
 
     @Test
-    @DisplayName("QuizService: calcula resultado usando total da sessão e atualiza score")
+    @DisplayName("QuizService: calcula resultado usando total da sessão")
     void calculatesResultAndUpdatesScore() {
         QuizSession session = new QuizSession();
         session.setId(3L);
@@ -162,9 +162,7 @@ class QuizServiceTest {
         assertThat(result.total()).isEqualTo(5);
         assertThat(result.correct()).isEqualTo(2);
         assertThat(result.percentage()).isEqualTo(40.0);
-        assertThat(session.getScore()).isEqualTo(40);
 
-        verify(sessionRepository).save(session);
         verify(questionRepository, never()).findAllBySessionId(3L);
     }
 
@@ -195,7 +193,6 @@ class QuizServiceTest {
         assertThat(result.total()).isEqualTo(4);
         assertThat(result.correct()).isEqualTo(1);
         assertThat(result.percentage()).isEqualTo(25.0);
-        assertThat(session.getScore()).isEqualTo(25);
     }
 
     @Test
@@ -230,7 +227,6 @@ class QuizServiceTest {
         assertThat(result.total()).isZero();
         assertThat(result.correct()).isZero();
         assertThat(result.percentage()).isEqualTo(0.0);
-        assertThat(session.getScore()).isZero();
     }
 
     private QuizQuestion question() {
